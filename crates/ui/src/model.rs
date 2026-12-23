@@ -4,10 +4,10 @@
 
 use lince_core::{Action, Activation, Hit, Kind};
 
-use crate::LauncherOptions;
 use crate::keys::{Command, Ctx};
 use crate::layout::{Content, Layout, move_selection, page_selection};
 use crate::text::{TextBuffer, paste_text};
+use crate::{LauncherOptions, Tip};
 
 /// What the platform has to do after an input.
 #[derive(Debug, Clone, PartialEq)]
@@ -34,6 +34,10 @@ pub struct Model {
     pub hover: Option<usize>,
     /// Dim line under the results.
     pub status: Option<String>,
+    /// The welcome, from [`crate::LauncherHost::tips`]: set it before
+    /// [`Model::show`]. Only drawn while the search box is empty (as many
+    /// lines as `layout().content.tips` says).
+    pub tips: Vec<Tip>,
     pub scroll_x: f32,
     /// Row the mouse button went down on.
     pressed: Option<usize>,
@@ -93,6 +97,11 @@ impl Model {
                     && !self.query().is_empty()
                     && self.answered == self.generation,
                 status: self.status.is_some(),
+                tips: if rows == 0 && self.query().is_empty() {
+                    self.tips.len()
+                } else {
+                    0
+                },
             },
         )
     }
@@ -376,6 +385,23 @@ mod tests {
         assert_eq!(md.mouse_move(x, y(2)), Effect::Repaint);
         assert_eq!(md.mouse_move(x, y(2)), Effect::None);
         assert_eq!(md.mouse_leave(), Effect::Repaint);
+    }
+
+    #[test]
+    fn the_welcome_shows_only_while_nothing_is_typed() {
+        let mut md = model();
+        let plain = md.layout().height();
+        md.tips = vec![Tip {
+            key: "Alt+Space".into(),
+            text: "opens lince".into(),
+        }];
+        md.show(None);
+        assert_eq!(md.layout().content.tips, 1);
+        assert!(md.layout().height() > plain);
+        md.insert("a");
+        assert_eq!(md.layout().content.tips, 0);
+        md.command(Command::ClearText);
+        assert_eq!(md.layout().content.tips, 1);
     }
 
     #[test]
