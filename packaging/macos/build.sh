@@ -27,9 +27,9 @@ rustup target add "${targets[@]}"
 cargo build --release --locked -p lince "${targets[@]/#/--target=}"
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "${work:?}"' EXIT
 mkdir -p "$out"
-rm -rf "$out/lince.app" "$out/$name".*
+rm -rf "${out:?}/lince.app" "${out:?}/${name:?}.tar.gz" "${out:?}/${name:?}.dmg"
 
 app=$work/$name/lince.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"

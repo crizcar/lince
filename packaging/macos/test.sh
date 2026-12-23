@@ -58,5 +58,5 @@ check "it is closed" no running
 check "no start at login" no ls "$HOME"/Library/LaunchAgents/*lince*
 install --uninstall || failed=1
 
-rm -rf "$release"
+rm -rf "${release:?}"
 exit $failed

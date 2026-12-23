@@ -96,20 +96,20 @@ install_macos() {
 
     # Copied next to it first, so a full disk leaves the old one working.
     new=$apps/.lince-new.app
-    rm -rf "$new"
+    rm -rf "${new:?}"
     if ! ditto "$1/lince.app" "$new"; then
-        rm -rf "$new"
+        rm -rf "${new:?}"
         die "could not copy lince to $apps."
     fi
     stop_macos
-    if ! rm -rf "$app" || ! mv "$new" "$app"; then
-        rm -rf "$new"
+    if ! rm -rf "${app:?}" || ! mv "$new" "$app"; then
+        rm -rf "${new:?}"
         die "could not replace $app. Move it to the Trash and try again."
     fi
     # A copy left by an earlier install would start instead of this one.
     other=$HOME/Applications/lince.app
     if [ "$app" != "$other" ] && [ -e "$other" ] && is_our_app "$other"; then
-        rm -rf "$other"
+        rm -rf "${other:?}"
     fi
 
     say "lince is installed in $apps."
@@ -129,10 +129,10 @@ uninstall_macos() {
         [ -e "$app" ] || continue
         is_our_app "$app" || die "cannot remove $app. Move it to the Trash yourself."
         "$app/Contents/MacOS/lince" --uninstall-autostart >/dev/null 2>&1 || true
-        rm -rf "$app" || die "could not remove $app. Move it to the Trash yourself."
+        rm -rf "${app:?}" || die "could not remove $app. Move it to the Trash yourself."
         removed=1
     done
-    rm -rf "$HOME/Library/Caches/lince"
+    rm -rf "${HOME:?}/Library/Caches/lince"
     if [ -n "$removed" ]; then
         say "lince was removed."
     else
