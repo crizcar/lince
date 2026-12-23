@@ -2,11 +2,12 @@
 //! saved index, scans the tree and then follows changes with
 //! `platform::watch`.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::fd::{AsFd, BorrowedFd, OwnedFd};
@@ -19,7 +20,7 @@ use crate::{IndexEvent, Inner, ProgressGate, STATE_INDEXING, STATE_READY, Volume
 const STACK: usize = 512 * 1024;
 const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 /// Without change notifications, how often the tree is compared with the disk.
-const RECHECK_MS: u32 = 15 * 60 * 1000;
+pub(crate) const RECHECK_MS: u32 = 15 * 60 * 1000;
 
 /// Signals the background threads to stop. Its file descriptor can be polled
 /// together with others.
@@ -152,6 +153,9 @@ fn distinct_roots(roots: &[PathBuf]) -> Vec<PathBuf> {
 pub(crate) struct Follower<'a> {
     pub root: &'a Path,
     pub stop: &'a Event,
+    /// When the scan began: what changed since may have been missed.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    pub scanned: SystemTime,
     inner: &'a Inner,
     slot: &'a VolumeSlot,
     tree: Tree,
@@ -160,10 +164,11 @@ pub(crate) struct Follower<'a> {
 impl Follower<'_> {
     /// Bring the index up to date with these folders. The disk is read with
     /// the index open for searches; it is only locked to apply the result.
-    pub fn changed(&mut self, folders: &[Changed]) {
+    /// Returns the records of the folders that are new to the index.
+    pub fn changed(&mut self, folders: &[Changed]) -> Vec<u32> {
         let plan = self.tree.plan(&self.slot.index.read(), folders);
         if plan.is_empty() {
-            return;
+            return Vec::new();
         }
         let n = {
             let mut ix = self.slot.index.write();
@@ -172,6 +177,56 @@ impl Follower<'_> {
             n
         };
         self.inner.changes.fetch_add(n, Ordering::Relaxed);
+        plan.new_folders()
+    }
+
+    /// The record of every indexed folder but the root.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    pub fn folders(&self) -> Vec<u32> {
+        let ix = self.slot.index.read();
+        let mut out = Vec::new();
+        ix.for_each(&mut |record, h, _| {
+            if ix.is_dir(h) {
+                out.push(record);
+            }
+        });
+        out
+    }
+
+    /// The records of the indexed folders with these paths, with all those
+    /// below them if `below`.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    pub fn folders_at(&self, paths: &[PathBuf], below: bool) -> Vec<u32> {
+        let names: HashSet<_> = paths
+            .iter()
+            .filter_map(|p| p.file_name()?.to_str())
+            .collect();
+        let ix = self.slot.index.read();
+        let mut out = Vec::new();
+        let mut path = String::new();
+        ix.for_each(&mut |record, h, _| {
+            // The path is only worth building for a name that fits.
+            if ix.is_dir(h)
+                && (below || names.contains(ix.name(h)))
+                && ix.full_path(h, &mut path)
+                && paths.iter().any(|p| {
+                    let path = Path::new(&path);
+                    path == p || below && path.starts_with(p)
+                })
+            {
+                out.push(record);
+            }
+        });
+        out
+    }
+
+    /// The path of an indexed folder into `out`; `false` if it is not there
+    /// any more.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    pub fn folder_path(&self, record: u32, out: &mut String) -> bool {
+        let ix = self.slot.index.read();
+        ix.lookup(record.into())
+            .is_some_and(|h| ix.is_dir(h) && ix.full_path(h, out))
     }
 
     /// Folders left out, in lowercase.
@@ -181,7 +236,7 @@ impl Follower<'_> {
     }
 
     /// Call `f` with the path of every indexed folder, the root included.
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    #[allow(dead_code)]
     pub fn for_each_folder(&self, f: &mut dyn FnMut(&Path)) {
         f(self.root);
         let ix = self.slot.index.read();
@@ -196,6 +251,7 @@ impl Follower<'_> {
 
 fn follow_root(inner: &Inner, root: &Path, stop: &Event, tx: mpsc::Sender<()>, fresh: bool) {
     let t0 = Instant::now();
+    let scanned_at = SystemTime::now();
     let file = inner.cache_dir.as_ref().map(|d| d.join(cache_name(root)));
     let print = cache::fingerprint(&inner.excludes);
     let root_text = root.to_string_lossy().into_owned();
@@ -250,6 +306,7 @@ fn follow_root(inner: &Inner, root: &Path, stop: &Event, tx: mpsc::Sender<()>, f
     let mut follower = Follower {
         root,
         stop,
+        scanned: scanned_at,
         inner,
         slot: &slot,
         tree,

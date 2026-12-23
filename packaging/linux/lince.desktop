@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=lince
+GenericName=Launcher
+GenericName[es]=Lanzador
+Comment=Find and open apps and files
+Comment[es]=Encuentra y abre aplicaciones y archivos
+Keywords=search;launcher;files;apps;
+Keywords[es]=buscar;lanzador;archivos;aplicaciones;
+Exec=lince --toggle
+Icon=lince
+Terminal=false
+StartupNotify=false
+Categories=Utility;

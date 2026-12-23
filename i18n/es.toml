@@ -85,3 +85,8 @@ clipboard = "no se pudo copiar al portapapeles: {error}"
 missing = "ya no está ahí"
 open_failed = "macOS no pudo abrirlo o no tiene una app para este tipo de archivo"
 clipboard_failed = "no se pudo copiar al portapapeles"
+
+[linux]
+broken_entry = "la aplicación no está bien instalada"
+no_terminal = "necesita una terminal y no se encontró ninguna"
+no_handler = "no hay ningún programa para abrir este tipo de archivo"

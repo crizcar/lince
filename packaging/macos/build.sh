@@ -39,7 +39,8 @@ sed -e "s/@VERSION@/$version/" -e "s/@MINIMUM@/$MACOSX_DEPLOYMENT_TARGET/" \
     $here/Info.plist >"$app/Contents/Info.plist"
 plutil -lint -s "$app/Contents/Info.plist"
 cp -R $here/en.lproj $here/es.lproj "$app/Contents/Resources/"
-cp LICENSE THIRD-PARTY-LICENSES.txt "$app/Contents/Resources/"
+cp LICENSE "$app/Contents/Resources/"
+python3 packaging/licenses.py aarch64-apple-darwin >"$app/Contents/Resources/THIRD-PARTY-LICENSES.txt"
 
 iconset=$work/lince.iconset
 mkdir "$iconset"

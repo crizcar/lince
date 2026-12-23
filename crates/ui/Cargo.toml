@@ -40,6 +40,8 @@ features = [
 ]
 
 [target.'cfg(target_os = "linux")'.dependencies]
+resvg.workspace = true
+tiny-skia.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2.workspace = true

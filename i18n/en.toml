@@ -85,3 +85,8 @@ clipboard = "cannot copy to the clipboard: {error}"
 missing = "it is not there any more"
 open_failed = "macOS could not open it, or has no app for this kind of file"
 clipboard_failed = "cannot copy to the clipboard"
+
+[linux]
+broken_entry = "the app is not installed correctly"
+no_terminal = "it needs a terminal and none was found"
+no_handler = "no program is set up to open this kind of file"
