@@ -270,7 +270,7 @@ mod tests {
             )
         };
         assert_eq!(system(&["es-CL"]).as_deref(), Some("Calculadora"));
-        assert_eq!(system(&["fr-FR"]).as_deref(), Some("Calculette"));
+        assert_eq!(system(&["fr-FR"]).as_deref(), Some("Calculatrice"));
         fs::remove_dir_all(&base).unwrap();
     }
 
