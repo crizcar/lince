@@ -13,7 +13,7 @@ use std::io;
 use std::mem::MaybeUninit;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -51,6 +51,10 @@ fn limit() -> usize {
 
 /// Watches in use, for all the root folders together.
 static IN_USE: AtomicUsize = AtomicUsize::new(0);
+
+/// How often the tree is compared when some folder has no watch. Only tests
+/// change it.
+static RECHECK: AtomicU32 = AtomicU32::new(RECHECK_MS);
 
 struct Watches {
     fd: OwnedFd,
@@ -164,7 +168,7 @@ fn watch_within(to: &mut Follower<'_>, limit: usize) -> io::Result<()> {
     // When the batch before this one began.
     let mut before = to.scanned;
     let mut now = before;
-    let recheck = Duration::from_millis(RECHECK_MS.into());
+    let recheck = Duration::from_millis(RECHECK.load(Ordering::Relaxed).into());
     loop {
         let timeout = w.partial.then(|| recheck.saturating_sub(checked.elapsed()));
         if !wait(to.stop, &w.fd, timeout)? {

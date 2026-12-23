@@ -8,7 +8,7 @@ use std::io::{self, Read};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use super::exec;
+use super::{exec, gettext};
 
 /// Entries with dozens of translations stay well below this.
 const MAX_FILE: u64 = 1024 * 1024;
@@ -17,6 +17,10 @@ const MAX_FILE: u64 = 1024 * 1024;
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Entry {
     pub name: String,
+    /// The entry itself had the name in one of the user's languages.
+    translated: bool,
+    /// The gettext catalog with the translations, if they are in one.
+    domain: String,
     pub exec: String,
     pub try_exec: String,
     pub icon: String,
@@ -43,7 +47,13 @@ impl Entry {
             .take(MAX_FILE)
             .read_to_end(&mut bytes)
             .ok()?;
-        Entry::parse(&String::from_utf8_lossy(&bytes), languages)
+        let mut entry = Entry::parse(&String::from_utf8_lossy(&bytes), languages)?;
+        if !entry.translated
+            && let Some(name) = gettext::translate(&entry.domain, languages, &entry.name)
+        {
+            entry.name = name;
+        }
+        Some(entry)
     }
 
     /// `languages` as given by [`languages`]. `None` if this is not an app.
@@ -72,6 +82,7 @@ impl Entry {
             match key.trim_end() {
                 "Type" => is_app = value == "Application",
                 "Name" if best == usize::MAX => e.name = unescape(value),
+                "X-Ubuntu-Gettext-Domain" | "X-GNOME-Gettext-Domain" => e.domain = value.into(),
                 "Exec" => e.exec = unescape(value),
                 "TryExec" => e.try_exec = unescape(value),
                 "Icon" => e.icon = unescape(value),
@@ -93,6 +104,7 @@ impl Entry {
                 }
             }
         }
+        e.translated = best != usize::MAX;
         (is_app && !e.name.is_empty()).then_some(e)
     }
 
