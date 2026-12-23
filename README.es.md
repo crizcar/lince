@@ -12,7 +12,7 @@ Un launcher rápido y liviano para Windows, Mac y Linux, escrito en Rust.
 - **Apps y archivos** mientras escribes.
 - **Clic sin mouse** (`Ctrl+M`): pone una letra sobre cada botón y enlace de la
   ventana; la escribes y hace clic.
-- **Liviano**: cerca de 10 MB de memoria en uso, 20 MB en Apple Silicon.
+- **Liviano**: cerca de 10 MB de memoria después de usarlo, 30 MB en Apple Silicon.
 - **Privado**: sin red y sin telemetría.
 
 ## Instalar
@@ -90,8 +90,10 @@ lince.
   iCloud Drive, OneDrive y Google Drive.
 - macOS puede pedirte acceso a tus carpetas. lince solo anota nombres de archivos;
   si dices que no, el resto funciona.
-- `Ctrl+M` necesita el permiso de Accesibilidad. macOS puede pedirlo otra vez
-  después de cada actualización.
+- `Ctrl+M` necesita el permiso de Accesibilidad. Al actualizar, macOS puede
+  olvidarlo: quita lince de esa lista y agrégalo otra vez.
+- En Chrome, `Ctrl+M` marca los botones del navegador, pero no los enlaces de la
+  página. En Safari marca los dos.
 
 **Linux**
 - Busca en tu carpeta personal. Agrega otras en `~/.config/lince/config.toml`

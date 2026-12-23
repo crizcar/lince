@@ -12,7 +12,7 @@ A fast, low-memory launcher for Windows, macOS and Linux, written in Rust.
 - **Apps and files** as you type.
 - **Click without the mouse** (`Ctrl+M`): puts a letter on every button and link
   of the window; type it to click.
-- **Small**: about 10 MB of memory in use, 20 MB on Apple silicon.
+- **Small**: about 10 MB of memory after use, 30 MB on Apple silicon.
 - **Private**: no network access, no telemetry.
 
 ## Install
@@ -87,8 +87,10 @@ clock, elsewhere in the settings file, which lince's menu opens.
   Drive, OneDrive and Google Drive live.
 - macOS may ask for access to your folders. lince only lists file names; if you
   refuse, everything else works.
-- `Ctrl+M` needs the Accessibility permission. macOS may ask again after each
-  update.
+- `Ctrl+M` needs the Accessibility permission. After an update macOS may forget
+  it: remove lince from that list and add it again.
+- In Chrome, `Ctrl+M` labels the browser's buttons but not the links of the page.
+  In Safari it does both.
 
 **Linux**
 - It searches your home folder. Add others in `~/.config/lince/config.toml`

@@ -1,14 +1,14 @@
-name: Try macOS window
+name: macOS desktop
 
 on:
   push:
-    branches: ["v02/mac-ventana"]
+    branches: [main, "v0.2"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: try-mac-ventana-app
+  group: macos-desktop-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -27,7 +27,7 @@ jobs:
         run: cargo build --release -p lince -p lince-ui --bin lince --example demo
       - name: Drive it
         timeout-minutes: 5
-        run: bash .github/try-mac/run.sh target/release 2>&1 | tee run.txt
+        run: bash .github/macos-desktop/run.sh target/release 2>&1 | tee run.txt
       - name: Tests
         if: always()
         run: cargo test -p lince-core -p lince-ui -p lince-screen -p lince --no-fail-fast 2>&1 | tee test.txt
