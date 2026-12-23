@@ -94,17 +94,32 @@ function Uninstall([string]$log, [string[]]$more = @()) {
     $code = RunAndWait "$app\unins000.exe" (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$Output\$log.log") + $more)
     Check "uninstaller exits with 0 ($log)" ($code -eq 0)
 }
-# The desktop of the runner is elevated, unlike on a normal PC: start it again
-# without elevation. Returns whether that worked.
+# The desktop of the runner is elevated, unlike on a normal PC. A new logon of
+# the same user gets the usual filtered token, so start Explorer again with
+# one. Returns whether that worked; if not, the elevated desktop comes back.
 function UseNormalDesktop {
+    $policies = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+    Set-ItemProperty $policies FilterAdministratorToken 1
     Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' AutoRestartShell 0
+    # Throwaway machine, throwaway password.
+    $password = ConvertTo-SecureString "Aa1!$([guid]::NewGuid())" -AsPlainText -Force
+    Set-LocalUser $env:USERNAME -Password $password
+    $user = [pscredential]::new("$env:COMPUTERNAME\$env:USERNAME", $password)
     Get-Process explorer | Stop-Process -Force
     [void](WaitFor { -not (Get-Process explorer -ErrorAction SilentlyContinue) })
-    runas.exe /trustlevel:0x20000 "$env:SystemRoot\explorer.exe" | Write-Host
-    if (-not (WaitFor { (Get-Process explorer -ErrorAction SilentlyContinue) -and [Native]::GetShellWindow() -ne [IntPtr]::Zero })) { return $false }
-    Start-Sleep 3
+    try { Start-Process "$env:SystemRoot\explorer.exe" -Credential $user -WorkingDirectory $env:SystemRoot } catch { Write-Host "explorer: $_" }
+    Start-Sleep 5
+    $explorer = Get-Process explorer -ErrorAction SilentlyContinue | Select-Object -First 1
     Screenshot 'desktop'
-    -not [Native]::Elevated((Get-Process explorer | Select-Object -First 1).Handle)
+    if ($explorer -and [Native]::GetShellWindow() -ne [IntPtr]::Zero) {
+        $elevated = [Native]::Elevated($explorer.Handle)
+        Write-Host "explorer $($explorer.Id) elevated: $elevated"
+        return -not $elevated
+    }
+    Write-Host 'explorer did not stay open'
+    Start-Process "$env:SystemRoot\explorer.exe"
+    Start-Sleep 5
+    return $false
 }
 function LogSays([string]$log, [string]$text) { [bool](Select-String -Path "$Output\$log.log" -SimpleMatch $text -Quiet) }
 
@@ -143,7 +158,7 @@ switch ($Scenario) {
         $link.Arguments = "/c whoami /groups > `"$report`""
         $link.Save()
 
-        Check 'the desktop is not elevated, as on a normal PC' (UseNormalDesktop)
+        $normalDesktop = UseNormalDesktop
         Install $setup 'fresh-install'
         CheckInstalled
         Check 'settings were created' (WaitFor { Test-Path "$settings\config.toml" })
@@ -158,7 +173,7 @@ switch ($Scenario) {
         Keys '{ENTER}'
         Check 'lince opened the result' (WaitFor { (Test-Path $report) -and (Get-Item $report).Length -gt 0 })
         Start-Sleep 1
-        Check 'what lince opens is not elevated' ((Get-Content $report -Raw) -match 'S-1-16-8192')
+        $notElevated = (Get-Content $report -Raw) -match 'S-1-16-8192'
 
         Write-Host "private memory: $([math]::Round((Lince)[0].PrivateMemorySize64 / 1MB, 1)) MB"
         Stop-Process -Id (LinceId) -Force
@@ -179,6 +194,10 @@ switch ($Scenario) {
         CheckRemoved
         Check 'settings are deleted when asked' (-not (Test-Path $settings))
         Check 'history and caches are deleted when asked' (-not (Test-Path $state))
+
+        # Last, so that a runner that cannot do this still checks the rest.
+        Check 'the desktop was not elevated, as on a normal PC' $normalDesktop
+        Check 'what lince opened was not elevated' $notElevated
     }
 
     'upgrade' {
@@ -255,6 +274,7 @@ switch ($Scenario) {
             # The installer is not signed, so SmartScreen stops it with a window
             # nobody can answer here. Off on this throwaway machine only.
             Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer' SmartScreenEnabled Off
+            $env:SEE_MASK_NOZONECHECKS = '1' # nor the "unknown publisher" one
             $code = RunAndWait winget @('install', '--manifest', "`"$local`"", '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
             Check 'winget installs it' ($code -eq 0)
             CheckInstalled
