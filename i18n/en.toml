@@ -1,0 +1,80 @@
+# English UI strings (fallback for every other language).
+# Keys are "section.key". Placeholders look like {name}.
+# Plurals: write "key.one" and "key.other" and pass a {count} argument; "one"
+# is used for exactly 1, "other" for everything else (and as the fallback).
+# Every language must use the same placeholders in the same key.
+
+[app]
+name = "lince"
+already_running = "lince is already running."
+admin_required = "lince needs administrator rights to read the file index (NTFS)."
+hotkey_taken = "The shortcut {hotkey} is already used by another program. Change it in {path}."
+config_error = "Could not read the configuration ({error}). Using defaults."
+launch_error = "Could not open {name}: {error}"
+launcher_error = "The launcher could not start: {error}"
+screen_error = "Screen search could not start: {error}"
+config_reloaded = "Configuration reloaded."
+reload_error = "Could not reload the configuration ({error}). Keeping the current settings."
+config_reloaded_language = "Configuration reloaded. The language changes the next time lince starts."
+usage_corrupt = "The usage history could not be read and was reset. The damaged file was kept as {path}."
+usage_corrupt_nobackup = "The usage history could not be read and was reset, and the damaged file could not be kept ({error})."
+config_adjusted = "Some settings were out of range and were corrected: {details}"
+index_unsupported = "File search is only available on Windows."
+index_internal = "File search could not start (error {code})."
+index_open = "File search could not open drive {volume}: (error {code})."
+index_mft = "File search could not read drive {volume}: (error {code})."
+index_journal = "File search lost track of changes on drive {volume}: (error {code}). Rebuild the file index from the tray menu."
+index_stale = "Changes on drive {volume}: are not tracked. New or renamed files may not show up until you rebuild the file index from the tray menu."
+
+[tray]
+tooltip = "lince"
+open = "Open lince"
+reindex = "Rebuild file index"
+settings = "Open settings file"
+exit = "Exit"
+indexing = "Indexing files…"
+indexed.one = "{count} file indexed"
+indexed.other = "{count} files indexed"
+reload = "Reload configuration"
+autostart = "Start with Windows"
+loading_apps = "Loading apps…"
+indexing_volume = "Indexing {volume}:"
+indexing_progress = "Indexing {volume}: {percent} %"
+
+[launcher]
+placeholder = "Search apps and files"
+no_results = "No results"
+indexing = "Still indexing files, results may be incomplete"
+store_app = "Microsoft Store app"
+
+[kind]
+app = "App"
+file = "File"
+folder = "Folder"
+
+[action]
+open = "Open"
+reveal = "Open containing folder"
+copy_path = "Copy path"
+
+[screen]
+no_elements = "Nothing clickable found in this window"
+scanning = "Scanning window…"
+hint = "Shift: right click · Esc: cancel"
+showing = "Showing {shown} of {total}"
+
+[autostart]
+unsafe_folder = "Not installed: lince would start with administrator rights from {path}, which programs without administrator rights can change (they could replace lince.exe). Move lince to a folder only administrators can write to, such as C:\\Program Files\\lince, and try again."
+check_failed = "Not installed: could not check who can change {path} ({error})."
+register_failed = "Not installed: could not register the logon task ({error})."
+unknown_user = "Not installed: could not tell who the current user is."
+enabled = "lince will start with Windows."
+disabled = "lince will no longer start with Windows."
+remove_failed = "Could not remove the logon task: {error}"
+
+[launch]
+explorer = "cannot reach the Explorer desktop: {error}"
+apps_folder = "cannot open the Apps folder: {error}"
+reveal = "cannot show \"{path}\" in Explorer: {error}"
+clipboard_busy = "the clipboard is busy (another program has it open)"
+clipboard = "cannot copy to the clipboard: {error}"

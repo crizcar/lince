@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest an idea or a new search source
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do that lince can't do today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+  - type: checkboxes
+    id: source
+    attributes:
+      label: Kind
+      options:
+        - label: This would be a new search source (`crates/source-*`)

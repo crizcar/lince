@@ -1,0 +1,57 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "GPL-3.0-only"
+repository = "https://github.com/crizcar/lince"
+publish = false
+
+# All third-party dependencies live here. Contributors: please open an issue
+# before adding a new one; keeping the dependency tree small is how lince
+# keeps its memory footprint small.
+[workspace.dependencies]
+lince-core = { path = "crates/core" }
+lince-source-files = { path = "crates/source-files" }
+lince-source-apps = { path = "crates/source-apps" }
+lince-ui = { path = "crates/ui" }
+lince-screen = { path = "crates/screen" }
+
+windows = "0.101"
+nucleo-matcher = "0.3.1"
+memchr = "2.8"
+serde = { version = "1", features = ["derive"] }
+toml = "1.2"
+parking_lot = "0.13"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# The config and usage files are parsed a handful of times per session, so
+# their parser is built for size. Search and drawing keep opt-level 3, and so
+# must the binary crate: with fat LTO its level applies to the whole program.
+[profile.release.package.serde_core]
+opt-level = "s"
+[profile.release.package.serde_spanned]
+opt-level = "s"
+[profile.release.package.toml]
+opt-level = "s"
+[profile.release.package.toml_datetime]
+opt-level = "s"
+[profile.release.package.toml_parser]
+opt-level = "s"
+[profile.release.package.toml_writer]
+opt-level = "s"

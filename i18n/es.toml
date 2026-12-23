@@ -1,0 +1,80 @@
+# Textos de la interfaz en español.
+# Las claves son "seccion.clave". Los marcadores se escriben {nombre}.
+# Plurales: escribe "clave.one" y "clave.other" y pasa un argumento {count};
+# "one" se usa para exactamente 1, "other" para todo lo demás (y de respaldo).
+# Todos los idiomas deben usar los mismos marcadores en la misma clave.
+
+[app]
+name = "lince"
+already_running = "lince ya está abierto."
+admin_required = "lince necesita permisos de administrador para leer el índice de archivos (NTFS)."
+hotkey_taken = "El atajo {hotkey} ya lo usa otro programa. Cámbialo en {path}."
+config_error = "No se pudo leer la configuración ({error}). Se usan los valores por defecto."
+launch_error = "No se pudo abrir {name}: {error}"
+launcher_error = "No se pudo iniciar el lanzador: {error}"
+screen_error = "No se pudo iniciar la búsqueda en pantalla: {error}"
+config_reloaded = "Configuración recargada."
+reload_error = "No se pudo recargar la configuración ({error}). Se mantienen los valores actuales."
+config_reloaded_language = "Configuración recargada. El idioma cambia la próxima vez que se inicie lince."
+usage_corrupt = "No se pudo leer el historial de uso y se reinició. El archivo dañado se guardó como {path}."
+usage_corrupt_nobackup = "No se pudo leer el historial de uso y se reinició, y no se pudo conservar el archivo dañado ({error})."
+config_adjusted = "Algunos ajustes estaban fuera de rango y se corrigieron: {details}"
+index_unsupported = "La búsqueda de archivos solo está disponible en Windows."
+index_internal = "La búsqueda de archivos no pudo iniciarse (error {code})."
+index_open = "La búsqueda de archivos no pudo abrir la unidad {volume}: (error {code})."
+index_mft = "La búsqueda de archivos no pudo leer la unidad {volume}: (error {code})."
+index_journal = "La búsqueda de archivos perdió el rastro de los cambios en la unidad {volume}: (error {code}). Reconstruye el índice de archivos desde el menú de la bandeja."
+index_stale = "No se siguen los cambios de la unidad {volume}:. Los archivos nuevos o renombrados pueden no aparecer hasta que reconstruyas el índice de archivos desde el menú de la bandeja."
+
+[tray]
+tooltip = "lince"
+open = "Abrir lince"
+reindex = "Reconstruir índice de archivos"
+settings = "Abrir archivo de configuración"
+exit = "Salir"
+indexing = "Indexando archivos…"
+indexed.one = "{count} archivo indexado"
+indexed.other = "{count} archivos indexados"
+reload = "Recargar configuración"
+autostart = "Iniciar con Windows"
+loading_apps = "Cargando apps…"
+indexing_volume = "Indexando {volume}:"
+indexing_progress = "Indexando {volume}: {percent} %"
+
+[launcher]
+placeholder = "Busca apps y archivos"
+no_results = "Sin resultados"
+indexing = "Aún indexando archivos, puede que falten resultados"
+store_app = "App de Microsoft Store"
+
+[kind]
+app = "App"
+file = "Archivo"
+folder = "Carpeta"
+
+[action]
+open = "Abrir"
+reveal = "Abrir carpeta contenedora"
+copy_path = "Copiar ruta"
+
+[screen]
+no_elements = "No hay nada clicable en esta ventana"
+scanning = "Revisando la ventana…"
+hint = "Shift: clic derecho · Esc: cancelar"
+showing = "Mostrando {shown} de {total}"
+
+[autostart]
+unsafe_folder = "No se instaló: lince partiría con permisos de administrador desde {path}, y esa carpeta la pueden cambiar programas sin permisos de administrador (podrían reemplazar lince.exe). Mueve lince a una carpeta donde solo los administradores puedan escribir, como C:\\Program Files\\lince, y vuelve a intentarlo."
+check_failed = "No se instaló: no se pudo revisar quién puede cambiar {path} ({error})."
+register_failed = "No se instaló: no se pudo registrar la tarea de inicio de sesión ({error})."
+unknown_user = "No se instaló: no se pudo saber quién es el usuario actual."
+enabled = "lince se iniciará con Windows."
+disabled = "lince ya no se iniciará con Windows."
+remove_failed = "No se pudo quitar la tarea de inicio de sesión: {error}"
+
+[launch]
+explorer = "no se pudo contactar con el escritorio de Explorer: {error}"
+apps_folder = "no se pudo abrir la carpeta de aplicaciones: {error}"
+reveal = "no se pudo mostrar \"{path}\" en el Explorador: {error}"
+clipboard_busy = "el portapapeles está ocupado (otro programa lo tiene abierto)"
+clipboard = "no se pudo copiar al portapapeles: {error}"

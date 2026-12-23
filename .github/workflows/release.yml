@@ -1,0 +1,35 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Test
+        run: cargo test --workspace
+      - name: Build
+        run: cargo build --release
+      - name: Package portable zip
+        shell: pwsh
+        run: |
+          $name = "lince-${{ github.ref_name }}-x86_64-windows"
+          New-Item -ItemType Directory $name | Out-Null
+          Copy-Item target/release/lince.exe, README.md, README.es.md, LICENSE, THIRD-PARTY-LICENSES.txt, SECURITY.md $name
+          Compress-Archive -Path $name -DestinationPath "$name.zip"
+          (Get-FileHash "$name.zip" -Algorithm SHA256).Hash.ToLower() + "  $name.zip" | Out-File -Encoding ascii "$name.zip.sha256"
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $name = "lince-${{ github.ref_name }}-x86_64-windows"
+          gh release create "${{ github.ref_name }}" "$name.zip" "$name.zip.sha256" --title "lince ${{ github.ref_name }}" --generate-notes --prerelease
