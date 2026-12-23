@@ -3,6 +3,7 @@ name: Try Linux window
 on:
   push:
     branches: ["v02/linux-ventana"]
+    paths: [".github/**"]
 
 permissions:
   contents: read
