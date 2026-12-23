@@ -8,25 +8,37 @@ permissions:
   contents: read
 
 concurrency:
-  group: try-mac-ventana
+  group: try-mac-ventana-app
   cancel-in-progress: true
 
 jobs:
-  probe:
+  app:
     runs-on: macos-26
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - name: Build and run the probe
+      - name: Probe
         run: |
           mkdir -p out
           swiftc -O .github/try-mac/probe.swift -o probe
-          codesign -dv probe 2>&1 | grep -i signature || true
           open -a TextEdit README.md
-          sleep 5
+          sleep 3
           ./probe 2>&1 | tee out/probe.txt
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo build --release -p lince -p lince-ui --bin lince --example demo
+      - name: Drive it
+        timeout-minutes: 5
+        run: bash .github/try-mac/run.sh target/release 2>&1 | tee run.txt
+      - name: Tests
+        if: always()
+        run: cargo test -p lince-core -p lince-ui -p lince-screen -p lince --no-fail-fast 2>&1 | tee test.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: probe
-          path: out
+          name: app
+          path: |
+            out
+            run.txt
+            test.txt
