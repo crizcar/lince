@@ -8,6 +8,8 @@ mod config_io;
 mod engine;
 mod host;
 mod notify;
+#[cfg_attr(unix, allow(dead_code))]
+mod welcome;
 
 #[cfg(windows)]
 #[path = "windows/mod.rs"]

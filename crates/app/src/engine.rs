@@ -32,6 +32,10 @@ pub enum Event {
 
 pub struct Engine {
     pub config: Config,
+    /// There was no configuration yet: show the launcher with the welcome
+    /// (`welcome::tips` and `Host::set_tips`) once the hotkeys are set.
+    #[allow(dead_code)]
+    pub first_run: bool,
     pub paths: Paths,
     pub i18n: Arc<I18n>,
     pub notifier: Arc<Notifier>,
@@ -46,6 +50,7 @@ impl Engine {
         let on_event = Arc::new(on_event);
         let paths = Paths::resolve();
         let loaded = config_io::load_config(&paths.config);
+        let first_run = loaded.created;
         let config = loaded.config;
         let i18n = Arc::new(I18n::new(&config_io::language_code(
             &config.language,
@@ -103,9 +108,12 @@ impl Engine {
             index_failed,
             i18n: i18n.clone(),
             notifier: notifier.clone(),
+            tips: Mutex::new(Vec::new()),
+            unsaved_reported: AtomicBool::new(false),
         });
         Engine {
             config,
+            first_run,
             paths,
             i18n,
             notifier,

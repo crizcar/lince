@@ -15,6 +15,7 @@
 //!   --dpi N           render as on a monitor at N DPI (120 = 125 %)
 //!   --down N          move the selection N rows down after typing
 //!   --status TEXT     status line to show; empty for none
+//!   --welcome         show the welcome of the first run
 //!   --glass           keep the acrylic backdrop on while not focused (with
 //!                     LINCE_UI_NO_ACTIVATE), as it looks in real use
 //!   --offscreen       never appear on screen: the window is cloaked before
@@ -32,7 +33,7 @@ use std::time::Instant;
 
 use lince_core::rank::FuzzyScorer;
 use lince_core::{Action, Activation, Cancel, Hit, Kind, Query};
-use lince_ui::{Launcher, LauncherHost, LauncherOptions};
+use lince_ui::{Launcher, LauncherHost, LauncherOptions, Tip};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
 use windows::Win32::System::ProcessStatus::{
@@ -63,6 +64,7 @@ const HK_QUIT: i32 = 2;
 struct DemoHost {
     hits: Vec<Hit>,
     status: Option<String>,
+    tips: Vec<Tip>,
 }
 
 fn app(title: &str, path: &str) -> Hit {
@@ -215,7 +217,11 @@ impl DemoHost {
              Capacity planning\\Fiscal year 2026\\Fourth quarter reviews\\Regional datacenters\\\
              Southern hemisphere\\budget.xlsx",
         ));
-        DemoHost { hits, status: None }
+        DemoHost {
+            hits,
+            status: None,
+            tips: Vec::new(),
+        }
     }
 }
 
@@ -247,6 +253,10 @@ impl LauncherHost for DemoHost {
 
     fn status_line(&self) -> Option<String> {
         self.status.clone()
+    }
+
+    fn tips(&self) -> Vec<Tip> {
+        self.tips.clone()
     }
 }
 
@@ -282,6 +292,7 @@ struct Args {
     status: Option<String>,
     glass: bool,
     offscreen: bool,
+    welcome: bool,
 }
 
 fn parse_args() -> Args {
@@ -297,12 +308,17 @@ fn parse_args() -> Args {
         status: None,
         glass: false,
         offscreen: false,
+        welcome: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         match flag.as_str() {
             "--glass" => {
                 a.glass = true;
+                continue;
+            }
+            "--welcome" => {
+                a.welcome = true;
                 continue;
             }
             "--offscreen" => {
@@ -500,6 +516,21 @@ pub fn main() {
             host.hits.len()
         )),
     };
+    if args.welcome {
+        host.tips = [
+            ("Alt+Espacio", "Abre y cierra lince desde cualquier programa"),
+            (
+                "Ctrl+M",
+                "Pone letras sobre los botones y enlaces de la ventana: escribe una para hacer clic",
+            ),
+            ("Enter", "Abre lo que elegiste; con Ctrl+Enter ves su carpeta"),
+        ]
+        .map(|(key, text)| Tip {
+            key: key.into(),
+            text: text.into(),
+        })
+        .into();
+    }
     let launcher = match Launcher::new(Arc::new(host), opts) {
         Ok(l) => l,
         Err(e) => {

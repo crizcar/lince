@@ -7,7 +7,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-use lince_core::config::Hotkey;
 use lince_core::{Action, Activation, Config, I18n, SourceRegistry};
 use lince_screen::{ScreenOptions, ScreenSearch};
 use lince_source_apps::AppSource;
@@ -18,7 +17,7 @@ use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{HeapOptimizeResources, HeapSetInformation};
 use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
-use windows::Win32::UI::Shell::{IsUserAnAdmin, NIN_SELECT};
+use windows::Win32::UI::Shell::{IsUserAnAdmin, NIN_BALLOONUSERCLICK, NIN_SELECT};
 use windows::Win32::UI::WindowsAndMessaging::{
     ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
     GetMessageW, KillTimer, MSG, MSGFLT_ALLOW, PostQuitMessage, RegisterClassExW,
@@ -29,7 +28,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{PCWSTR, w};
 
 use crate::Remote;
-use crate::config_io::{self, Paths};
+use crate::config_io::{self, HotkeyField, Paths};
 use crate::host::{Host, SharedUsage};
 use crate::notify::{Notifier, Severity};
 use crate::platform::autostart;
@@ -39,11 +38,24 @@ use crate::platform::win::{
     MAIN_CLASS, SendHwnd, WM_APP_APPS_LOADED, WM_APP_INDEX, WM_APP_NOTIFY, WM_APP_SHOW,
     WM_APP_TRAY, index_msg, wide,
 };
+use crate::welcome::{self, Shortcut};
 
 const CMD_OPEN: u32 = 1;
 const CMD_REINDEX: u32 = 2;
 const CMD_SETTINGS: u32 = 3;
 const CMD_EXIT: u32 = 4;
+const CMD_HOTKEYS: u32 = 7;
+/// The choices of [`App::hotkeys_menu`] count up from here.
+const CMD_HOTKEY_FIRST: u32 = 100;
+
+/// Hotkeys to choose from without editing the configuration file.
+const LAUNCHER_HOTKEYS: [&str; 4] = [
+    "Alt+Space",
+    "Ctrl+Space",
+    "Ctrl+Shift+Space",
+    "Ctrl+Alt+Space",
+];
+const SCREEN_HOTKEYS: [&str; 4] = ["Ctrl+M", "Ctrl+Shift+M", "Ctrl+Alt+M", "Alt+M"];
 const CMD_RELOAD: u32 = 5;
 const CMD_AUTOSTART: u32 = 6;
 
@@ -79,6 +91,10 @@ struct App {
     notifier: Arc<Notifier>,
     usage: SharedUsage,
     hotkeys: RefCell<Vec<Registered>>,
+    /// Another program has one of our hotkeys: a click on a balloon offers
+    /// other ones. On any balloon, because a later one may have replaced the
+    /// one that says so.
+    hotkey_taken: Cell<bool>,
     /// The app catalog is still loading (the tooltip says so until then).
     apps_loaded: Cell<bool>,
     /// Latest file index status for the tooltip.
@@ -163,6 +179,8 @@ pub fn run(first: Option<Remote>) -> i32 {
         index_failed,
         i18n: i18n.clone(),
         notifier: notifier.clone(),
+        tips: Mutex::new(Vec::new()),
+        unsaved_reported: AtomicBool::new(false),
     });
     let launcher = Launcher::new(host.clone(), launcher_options(&config, &i18n))
         .map_err(|e| {
@@ -188,7 +206,10 @@ pub fn run(first: Option<Remote>) -> i32 {
     .ok();
 
     let mut hotkeys = Vec::new();
-    apply_hotkeys(hwnd, &config, &paths, &i18n, &notifier, &mut hotkeys);
+    let hotkey_taken = apply_hotkeys(hwnd, &config, &i18n, &notifier, &mut hotkeys);
+    if loaded.created {
+        host.set_tips(welcome_tips(&config, &hotkeys, &i18n));
+    }
 
     let app = Rc::new(App {
         hwnd,
@@ -202,12 +223,20 @@ pub fn run(first: Option<Remote>) -> i32 {
         notifier,
         usage,
         hotkeys: RefCell::new(hotkeys),
+        hotkey_taken: Cell::new(hotkey_taken),
         apps_loaded: Cell::new(false),
         index_tip: RefCell::new(None),
         shut_down: Cell::new(false),
     });
     APP.with(|a| *a.borrow_mut() = Some(app));
 
+    // Nothing is on screen yet, so "toggle" can only mean "show"; and the
+    // first run shows itself, with the welcome.
+    let first = match first {
+        Some(Remote::Screen) => Some(Remote::Screen),
+        Some(_) => Some(Remote::Show),
+        None => loaded.created.then_some(Remote::Show),
+    };
     if let Some(first) = first {
         send.post(WM_APP_SHOW, first as usize, 0);
     }
@@ -222,6 +251,24 @@ pub fn run(first: Option<Remote>) -> i32 {
         }
     }
     0
+}
+
+/// The welcome, with the hotkeys as they turned out.
+fn welcome_tips(config: &Config, registered: &[Registered], i18n: &I18n) -> Vec<lince_ui::Tip> {
+    let [launcher, screen] = [
+        (hotkeys::ID_LAUNCHER, &config.hotkeys.launcher),
+        (hotkeys::ID_SCREEN, &config.hotkeys.screen_search),
+    ]
+    .map(|(id, text)| {
+        if text.trim().is_empty() {
+            Shortcut::Off
+        } else if registered.iter().any(|r| r.id == id) {
+            Shortcut::Works(text)
+        } else {
+            Shortcut::Taken(text)
+        }
+    });
+    welcome::tips(i18n, launcher, screen)
 }
 
 fn launcher_options(config: &Config, i18n: &I18n) -> LauncherOptions {
@@ -366,15 +413,16 @@ fn push_config_warnings(notifier: &Notifier, i18n: &I18n, warnings: &[String]) {
 /// Make the registered hotkeys match `config`. Used at startup (nothing is
 /// registered yet) and on reload. A hotkey that cannot be registered (taken
 /// by another program) gets its previous binding back, so a reload never
-/// leaves a gap; unchanged hotkeys are not touched.
+/// leaves a gap; unchanged hotkeys are not touched. Returns whether
+/// another program has one of them.
 fn apply_hotkeys(
     hwnd: HWND,
     config: &Config,
-    paths: &Paths,
     i18n: &I18n,
     notifier: &Notifier,
     current: &mut Vec<Registered>,
-) {
+) -> bool {
+    let mut taken = false;
     let mut wanted = Vec::new();
     for (id, text) in [
         (hotkeys::ID_LAUNCHER, &config.hotkeys.launcher),
@@ -426,15 +474,15 @@ fn apply_hotkeys(
             Ok(()) => current.push(Registered { id, binding }),
             Err(e) => {
                 eprintln!("lince: RegisterHotKey({text}) failed: {e}");
-                let shown = text
-                    .parse::<Hotkey>()
-                    .map(|h| h.to_string())
-                    .unwrap_or_else(|_| text.clone());
-                let path = paths.config.display().to_string();
+                let key = match id {
+                    hotkeys::ID_SCREEN => "windows.hotkey_taken_screen",
+                    _ => "windows.hotkey_taken",
+                };
                 notifier.push(
-                    i18n.t_args("app.hotkey_taken", &[("hotkey", &shown), ("path", &path)]),
+                    i18n.t_args(key, &[("hotkey", &welcome::key_label(text, i18n))]),
                     Severity::Warning,
                 );
+                taken = true;
                 // Back to the old key rather than none at all.
                 if let Some(old) = released.iter().find(|r| r.id == id)
                     && hotkeys::register(hwnd, old.id, old.binding).is_ok()
@@ -444,6 +492,7 @@ fn apply_hotkeys(
             }
         }
     }
+    taken
 }
 
 /// Give back the memory startup and the last use left behind: the heaps'
@@ -595,6 +644,7 @@ impl App {
             // Mouse moves over the icon arrive here too: they are not activity.
             WM_APP_TRAY => match (lparam.0 as u32) & 0xFFFF {
                 NIN_SELECT | tray::NIN_KEYSELECT => self.show_launcher(),
+                NIN_BALLOONUSERCLICK if self.hotkey_taken.get() => self.hotkeys_menu(),
                 WM_CONTEXTMENU => {
                     self.schedule_idle_trim();
                     self.tray_menu();
@@ -778,6 +828,12 @@ impl App {
                 checked: false,
             },
             MenuItem {
+                id: CMD_HOTKEYS,
+                text: self.i18n.t("windows.hotkeys_menu"),
+                enabled: true,
+                checked: false,
+            },
+            MenuItem {
                 id: CMD_SETTINGS,
                 text: self.i18n.t("tray.settings"),
                 enabled: true,
@@ -817,6 +873,7 @@ impl App {
             }
             Some(CMD_RELOAD) => self.reload_config(),
             Some(CMD_SETTINGS) => self.open_settings(),
+            Some(CMD_HOTKEYS) => self.hotkeys_menu(),
             Some(CMD_AUTOSTART) => self.set_autostart(!autostart),
             Some(CMD_EXIT) => {
                 // SAFETY: our own window; WM_DESTROY does the cleanup.
@@ -827,6 +884,132 @@ impl App {
                 }
             }
             _ => {}
+        }
+    }
+
+    fn apply_hotkeys(&self, config: &Config) {
+        let taken = apply_hotkeys(
+            self.hwnd,
+            config,
+            &self.i18n,
+            &self.notifier,
+            &mut self.hotkeys.borrow_mut(),
+        );
+        self.hotkey_taken.set(taken);
+    }
+
+    /// Let the user pick other hotkeys. The one in use is checked, and those
+    /// another program has are greyed out.
+    fn hotkeys_menu(&self) {
+        struct Choice {
+            text: String,
+            enabled: bool,
+            checked: bool,
+            pick: Option<(HotkeyField, &'static str)>,
+        }
+        let mut choices = Vec::new();
+        for (id, field, title, options) in [
+            (
+                hotkeys::ID_LAUNCHER,
+                HotkeyField::Launcher,
+                "windows.hotkey_launcher",
+                LAUNCHER_HOTKEYS,
+            ),
+            (
+                hotkeys::ID_SCREEN,
+                HotkeyField::Screen,
+                "windows.hotkey_screen",
+                SCREEN_HOTKEYS,
+            ),
+        ] {
+            choices.push(Choice {
+                text: self.i18n.t(title).to_string(),
+                enabled: false,
+                checked: false,
+                pick: None,
+            });
+            let ours = self.hotkeys.borrow().iter().find(|r| r.id == id).copied();
+            for hotkey in options {
+                let Ok(binding) = hotkeys::parse(hotkey) else {
+                    continue;
+                };
+                let checked = ours.is_some_and(|r| r.binding == binding);
+                let enabled = checked || hotkeys::is_free(self.hwnd, binding);
+                let label = welcome::key_label(hotkey, &self.i18n);
+                choices.push(Choice {
+                    text: if enabled {
+                        label
+                    } else {
+                        self.i18n
+                            .t_args("windows.hotkey_busy", &[("hotkey", &label)])
+                    },
+                    enabled,
+                    checked,
+                    pick: Some((field, hotkey)),
+                });
+            }
+        }
+        let mut items: Vec<MenuItem> = choices
+            .iter()
+            .zip(CMD_HOTKEY_FIRST..)
+            .map(|(c, id)| MenuItem {
+                id,
+                text: &c.text,
+                enabled: c.enabled,
+                checked: c.checked,
+            })
+            .collect();
+        items.push(MenuItem {
+            id: CMD_SETTINGS,
+            text: self.i18n.t("windows.hotkey_other"),
+            enabled: true,
+            checked: false,
+        });
+        match tray::show_menu(self.hwnd, &items) {
+            Some(CMD_SETTINGS) => self.open_settings(),
+            Some(id) => {
+                let choice = id
+                    .checked_sub(CMD_HOTKEY_FIRST)
+                    .and_then(|i| choices.get(i as usize));
+                if let Some((field, hotkey)) = choice.filter(|c| !c.checked).and_then(|c| c.pick) {
+                    self.change_hotkey(field, hotkey);
+                }
+            }
+            None => {}
+        }
+    }
+
+    fn change_hotkey(&self, field: HotkeyField, hotkey: &str) {
+        let config = match config_io::set_hotkey(&self.paths.config, field, hotkey) {
+            Ok(config) => config,
+            Err(error) => {
+                self.notifier.push(
+                    self.i18n
+                        .t_args("windows.hotkey_save_failed", &[("error", &error)]),
+                    Severity::Error,
+                );
+                return;
+            }
+        };
+        self.apply_hotkeys(&config);
+        // The welcome, if it is still there, names the old hotkey.
+        if !self.host.tips.lock().is_empty() {
+            let tips = welcome_tips(&config, &self.hotkeys.borrow(), &self.i18n);
+            self.host.set_tips(tips);
+        }
+        let binding = hotkeys::parse(hotkey).ok();
+        if self
+            .hotkeys
+            .borrow()
+            .iter()
+            .any(|r| Some(r.binding) == binding)
+        {
+            let label = welcome::key_label(hotkey, &self.i18n);
+            self.notifier.push(
+                self.i18n
+                    .t_args("windows.hotkey_changed", &[("hotkey", &label)]),
+                Severity::Info,
+            );
         }
     }
 
@@ -874,14 +1057,7 @@ impl App {
             screen.set_alphabet(&config.screen.alphabet);
         }
 
-        apply_hotkeys(
-            self.hwnd,
-            &config,
-            &self.paths,
-            &self.i18n,
-            &self.notifier,
-            &mut self.hotkeys.borrow_mut(),
-        );
+        self.apply_hotkeys(&config);
 
         // The window reads its options once, so build a new one; the old one
         // is only dropped when the new one exists.
@@ -946,7 +1122,9 @@ impl App {
         }
         self.tray.remove();
         let usage = self.usage.lock().clone();
-        config_io::save_usage(&self.paths.usage, &usage);
+        if let Err(e) = config_io::save_usage(&self.paths.usage, &usage) {
+            eprintln!("lince: could not save the usage history: {e}");
+        }
     }
 }
 

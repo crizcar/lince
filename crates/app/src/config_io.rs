@@ -9,7 +9,7 @@
 //! On Linux the `XDG_*_HOME` variables are honored.
 
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use lince_core::{Config, UsageStore};
@@ -105,6 +105,8 @@ pub struct ConfigLoad {
     pub error: Option<String>,
     /// Out-of-range values that were replaced (the file is left as written).
     pub warnings: Vec<String>,
+    /// There was no file and it was written now: the first run.
+    pub created: bool,
 }
 
 /// Parse config text: the config, whether it should be re-saved, and the
@@ -122,9 +124,31 @@ pub fn parse_config(text: &str) -> Result<lince_core::config::Loaded, String> {
 /// must not show its contents.
 fn read_user_file(path: &Path) -> (io::Result<String>, bool) {
     match user::AsUser::begin() {
-        Ok(_user) => (fs::read_to_string(path), true),
-        Err(_) => (fs::read_to_string(path), false),
+        Ok(_user) => (read_capped(path), true),
+        Err(_) => (read_capped(path), false),
     }
+}
+
+/// The largest file of the profile we will read. A full history or app list
+/// is a few hundred KB; anything bigger was not written by lince.
+const MAX_FILE_BYTES: u64 = 4 << 20;
+
+/// `fs::read_to_string` that gives up on files over [`MAX_FILE_BYTES`], also
+/// if they grow while they are read.
+fn read_capped(path: &Path) -> io::Result<String> {
+    let file = fs::File::open(path)?;
+    let mut bytes = Vec::new();
+    if file.metadata()?.len() <= MAX_FILE_BYTES {
+        file.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 <= MAX_FILE_BYTES {
+            return String::from_utf8(bytes)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.utf8_error()));
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::FileTooLarge,
+        "the file is larger than 4 MB",
+    ))
 }
 
 /// The config if it exists and parses; never writes anything.
@@ -149,6 +173,7 @@ pub fn load_config(path: &Path) -> ConfigLoad {
                     config: loaded.config,
                     error: None,
                     warnings: loaded.warnings,
+                    created: false,
                 }
             }
             // Leave the user's file alone so they can fix it. The parser's
@@ -161,23 +186,31 @@ pub fn load_config(path: &Path) -> ConfigLoad {
                     format!("{} is not a valid lince config", path.display())
                 }),
                 warnings: Vec::new(),
+                created: false,
             },
         },
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             let config = Config::default();
-            if let Err(e) = write_config(path, &config) {
-                eprintln!("lince: could not create {}: {e}", path.display());
-            }
+            // Without a file every start would look like the first one.
+            let created = match write_config(path, &config) {
+                Ok(()) => true,
+                Err(e) => {
+                    eprintln!("lince: could not create {}: {e}", path.display());
+                    false
+                }
+            };
             ConfigLoad {
                 config,
                 error: None,
                 warnings: Vec::new(),
+                created,
             }
         }
         Err(e) => ConfigLoad {
             config: Config::default(),
             error: Some(e.to_string()),
             warnings: Vec::new(),
+            created: false,
         },
     }
 }
@@ -199,20 +232,23 @@ pub struct UsageLoad {
     pub issue: Option<UsageIssue>,
 }
 
-/// Load usage stats. A missing file yields an empty store. A corrupt one is
+/// Load usage stats. A missing file yields an empty store. One that cannot be
+/// used (corrupt, larger than [`MAX_FILE_BYTES`], unreadable) is
 /// renamed to `usage.toml.bak` (so the next save cannot destroy it) and
 /// reported in `issue`; the store then starts empty.
 pub fn load_usage(path: &Path) -> UsageLoad {
     let (text, as_user) = read_user_file(path);
-    let Ok(text) = text else {
-        return UsageLoad {
-            store: UsageStore::default(),
-            issue: None,
-        };
+    let store = match text {
+        Ok(text) => UsageStore::from_toml(&text).ok(),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Some(UsageStore::default()),
+        Err(e) => {
+            eprintln!("lince: could not read {}: {e}", path.display());
+            None
+        }
     };
-    match UsageStore::from_toml(&text) {
-        Ok(store) => UsageLoad { store, issue: None },
-        Err(_) => UsageLoad {
+    match store {
+        Some(store) => UsageLoad { store, issue: None },
+        None => UsageLoad {
             store: UsageStore::default(),
             issue: Some(back_up_corrupt(path, as_user)),
         },
@@ -237,24 +273,78 @@ fn back_up_corrupt(path: &Path, as_user: bool) -> UsageIssue {
     }
 }
 
-pub fn save_usage(path: &Path, usage: &UsageStore) {
-    if let Err(e) = write_usage(path, usage) {
-        eprintln!("lince: could not save {}: {e}", path.display());
-    }
+pub fn save_usage(path: &Path, usage: &UsageStore) -> io::Result<()> {
+    write_atomic(path, &usage.to_toml().map_err(io::Error::other)?)
 }
 
-fn write_usage(path: &Path, usage: &UsageStore) -> io::Result<()> {
-    write_atomic(path, &usage.to_toml().map_err(io::Error::other)?)
+/// Which hotkey [`set_hotkey`] changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(unix, allow(dead_code))]
+pub enum HotkeyField {
+    Launcher,
+    Screen,
+}
+
+/// Change one hotkey in the config file and return the new config. Only that
+/// line changes, so the user's comments stay; a file written in some other
+/// way is written anew.
+#[cfg_attr(unix, allow(dead_code))]
+pub fn set_hotkey(path: &Path, field: HotkeyField, hotkey: &str) -> Result<Config, String> {
+    let text = match read_user_file(path).0 {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e.to_string()),
+    };
+    let mut config = parse_config(&text)?.config;
+    let name = match field {
+        HotkeyField::Launcher => {
+            config.hotkeys.launcher = hotkey.to_string();
+            "launcher"
+        }
+        HotkeyField::Screen => {
+            config.hotkeys.screen_search = hotkey.to_string();
+            "screen_search"
+        }
+    };
+    let edited = replace_hotkey(&text, name, hotkey)
+        .filter(|t| parse_config(t).is_ok_and(|l| l.config == config));
+    match edited {
+        Some(text) => write_atomic(path, &text),
+        None => write_config(path, &config),
+    }
+    .map_err(|e| e.to_string())?;
+    Ok(config)
+}
+
+/// `text` with the value of `name` in `[hotkeys]` replaced, if it is there.
+#[cfg_attr(unix, allow(dead_code))]
+fn replace_hotkey(text: &str, name: &str, hotkey: &str) -> Option<String> {
+    let mut out = String::with_capacity(text.len() + hotkey.len());
+    let (mut inside, mut found) = (false, false);
+    for line in text.split_inclusive('\n') {
+        let code = line.trim();
+        if code.starts_with('[') {
+            inside = code.split('#').next().unwrap_or("").trim() == "[hotkeys]";
+        }
+        let ours = inside
+            && code
+                .strip_prefix(name)
+                .is_some_and(|rest| rest.trim_start().starts_with('='));
+        if ours {
+            found = true;
+            let end = &line[line.trim_end_matches(['\r', '\n']).len()..];
+            out.push_str(&format!("{name} = \"{hotkey}\"{end}"));
+        } else {
+            out.push_str(line);
+        }
+    }
+    found.then_some(out)
 }
 
 /// Serialize `config` and write it atomically.
 pub fn write_config(path: &Path, config: &Config) -> io::Result<()> {
     write_atomic(path, &config.to_toml().map_err(io::Error::other)?)
 }
-
-/// The largest cache file we will read. A real catalog is a few hundred KB;
-/// anything bigger was not written by lince.
-const APPS_CACHE_MAX_BYTES: u64 = 4 << 20;
 
 /// The app catalog cache text, if there is a usable file.
 ///
@@ -264,10 +354,7 @@ const APPS_CACHE_MAX_BYTES: u64 = 4 << 20;
 /// and the catalog is enumerated instead.
 pub fn load_apps_cache(path: &Path) -> Option<String> {
     let _user = user::AsUser::begin().ok()?;
-    if fs::metadata(path).ok()?.len() > APPS_CACHE_MAX_BYTES {
-        return None;
-    }
-    fs::read_to_string(path).ok()
+    read_capped(path).ok()
 }
 
 pub fn save_apps_cache(path: &Path, text: &str) {
@@ -368,6 +455,8 @@ mod tests {
         assert!(loaded.error.is_none());
         assert_eq!(loaded.config, Config::default());
         assert!(path.exists());
+        assert!(loaded.created);
+        assert!(!load_config(&path).created, "only the first run");
 
         fs::write(&path, "this is = = not toml").unwrap();
         let loaded = load_config(&path);
@@ -428,7 +517,7 @@ mod tests {
         assert!(missing.store.is_empty() && missing.issue.is_none());
         let mut u = UsageStore::default();
         u.record("c:\\x.exe", 42);
-        save_usage(&path, &u);
+        save_usage(&path, &u).unwrap();
         let loaded = load_usage(&path);
         assert_eq!(loaded.store, u);
         assert!(loaded.issue.is_none());
@@ -454,8 +543,68 @@ mod tests {
         assert!(load_usage(&path).issue.is_none());
         let mut u = UsageStore::default();
         u.record("k", 1);
-        save_usage(&path, &u);
+        save_usage(&path, &u).unwrap();
         assert_eq!(fs::read_to_string(&backup).unwrap(), "not = [valid");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn huge_or_unreadable_files_are_not_loaded_nor_lost() {
+        let dir = temp_dir("huge");
+        fs::create_dir_all(&dir).unwrap();
+        let usage = dir.join("usage.toml");
+        for contents in [
+            vec![b'#'; MAX_FILE_BYTES as usize + 1],
+            b"\xFF\xFE[entries]".to_vec(),
+        ] {
+            fs::write(&usage, &contents).unwrap();
+            let loaded = load_usage(&usage);
+            assert!(loaded.store.is_empty());
+            let backup = dir.join("usage.toml.bak");
+            assert_eq!(loaded.issue, Some(UsageIssue::BackedUp(backup.clone())));
+            assert!(!usage.exists());
+            assert_eq!(fs::read(&backup).unwrap(), contents);
+        }
+        let config = dir.join("config.toml");
+        fs::write(&config, vec![b'#'; MAX_FILE_BYTES as usize + 1]).unwrap();
+        let loaded = load_config(&config);
+        assert!(loaded.error.is_some() && !loaded.created);
+        assert!(set_hotkey(&config, HotkeyField::Launcher, "Ctrl+Space").is_err());
+        assert_eq!(fs::metadata(&config).unwrap().len(), MAX_FILE_BYTES + 1);
+        // Exactly at the limit is fine.
+        fs::write(&config, vec![b'#'; MAX_FILE_BYTES as usize]).unwrap();
+        assert!(load_config(&config).error.is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn changing_a_hotkey_keeps_the_rest_of_the_file() {
+        let dir = temp_dir("hotkey");
+        let path = dir.join("config.toml");
+        fs::create_dir_all(&dir).unwrap();
+        let text = "# mine\r\n[launcher]\r\nwidth = 700\r\n[hotkeys] # keys\r\n  launcher='Alt+Space'\r\nscreen_search = \"Ctrl+M\"\r\n";
+        fs::write(&path, text).unwrap();
+        let config = set_hotkey(&path, HotkeyField::Launcher, "Ctrl+Space").unwrap();
+        assert_eq!(config.hotkeys.launcher, "Ctrl+Space");
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            text.replace("  launcher='Alt+Space'", "launcher = \"Ctrl+Space\"")
+        );
+        // Not written there (or written in another style): still changed.
+        for text in [
+            "language = \"es\"\n",
+            "language = \"es\"\nhotkeys = { launcher = \"F9\" }\n",
+        ] {
+            fs::write(&path, text).unwrap();
+            set_hotkey(&path, HotkeyField::Screen, "Alt+M").unwrap();
+            let config = load_config(&path).config;
+            assert_eq!(config.hotkeys.screen_search, "Alt+M");
+            assert_eq!(config.language, "es");
+        }
+        // A broken file is left alone.
+        fs::write(&path, "language = ").unwrap();
+        assert!(set_hotkey(&path, HotkeyField::Screen, "Alt+M").is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "language = ");
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -505,7 +654,7 @@ mod tests {
         let dir = temp_dir("bigcache");
         let path = dir.join("apps.cache");
         fs::create_dir_all(&dir).unwrap();
-        fs::write(&path, vec![b'x'; APPS_CACHE_MAX_BYTES as usize + 1]).unwrap();
+        fs::write(&path, vec![b'x'; MAX_FILE_BYTES as usize + 1]).unwrap();
         assert_eq!(load_apps_cache(&path), None);
         let _ = fs::remove_dir_all(&dir);
     }
