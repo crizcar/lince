@@ -35,6 +35,8 @@ features = [
 ]
 
 [target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, features = ["process"] }
+zbus.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 

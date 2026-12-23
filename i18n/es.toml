@@ -83,3 +83,8 @@ clipboard = "no se pudo copiar al portapapeles: {error}"
 
 [windows]
 autostart_other_user = "No se instaló: tu cuenta no es administradora, así que Windows no puede iniciar lince por ti. Ábrelo desde el menú Inicio."
+
+[linux]
+broken_entry = "la aplicación no está bien instalada"
+no_terminal = "necesita una terminal y no se encontró ninguna"
+no_handler = "no hay ningún programa para abrir este tipo de archivo"

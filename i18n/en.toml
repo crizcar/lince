@@ -83,3 +83,8 @@ clipboard = "cannot copy to the clipboard: {error}"
 
 [windows]
 autostart_other_user = "Not installed: your account is not an administrator, so Windows cannot start lince for you by itself. Open it from the Start menu."
+
+[linux]
+broken_entry = "the app is not installed correctly"
+no_terminal = "it needs a terminal and none was found"
+no_handler = "no program is set up to open this kind of file"
