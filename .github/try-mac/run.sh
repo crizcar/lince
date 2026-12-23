@@ -10,10 +10,13 @@ LINCE=$APP/Contents/MacOS/lince
 shot() { screencapture -x "$OUT/$1.png"; }
 say() { echo "== $*"; }
 front() { lsappinfo info -only name "$(lsappinfo front)"; }
-keys() { osascript -e "tell application \"System Events\" to $1" 2>&1; }
+limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+keys() { limit 10 osascript -e "tell application \"System Events\" to $1" 2>&1; }
 mem() {
   local pid; pid=$(pgrep -x "${2:-lince}" | head -1)
   say "memory $1: $(footprint "$pid" 2>/dev/null | grep -m1 -i 'footprint:')"
+  footprint "$pid" 2>/dev/null | sed -n '/Dirty/,$p' | head -24 >> "$OUT/memory.txt"
+  echo "^^^ $1" >> "$OUT/memory.txt"
 }
 
 mkdir -p "$APP/Contents/MacOS"
@@ -64,15 +67,22 @@ sleep 1
 
 say "screen search, started from this shell"
 "$LINCE" 2>"$OUT/lince.log" & sleep 2
-for app in TextEdit "System Settings" Finder "Google Chrome"; do
-  open -a "$app"; sleep 4
+mem "second start, quiet"
+open "$APP"; sleep 1; say "menu"
+limit 10 osascript -e 'tell application "System Events" to tell process "lince" to click menu bar item 1 of menu bar 1' & sleep 2
+shot app-menu; keys 'key code 53'; wait %2 2>/dev/null
+label() {
   say "Ctrl+M on $(front)"
-  keys 'key code 46 using control down'; sleep 3
-  shot "screen-${app// /-}"
-  keys 'key code 53'; sleep 0.5
-done
-open -a TextEdit; sleep 1; keys 'key code 46 using control down'; sleep 1.5
-keys 'keystroke "a"'; sleep 1.5; shot screen-picked
+  keys 'key code 46 using control down'; sleep "${2:-1.5}"
+  shot "screen-$1"
+}
+open -a TextEdit; sleep 1; label TextEdit; keys 'key code 53'
+open -a "System Settings"; sleep 4; label Settings; keys 'keystroke "as"'; sleep 1.5; shot screen-Settings-picked
+open "$OUT"; sleep 2; label Finder; keys 'keystroke "s" using shift down'; sleep 1.5; shot screen-Finder-right; keys 'key code 53'
+limit 20 open -a Safari "https://example.com"; sleep 6; label Safari 3; keys 'key code 53'
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --no-first-run --no-default-browser-check "https://example.com" >/dev/null 2>&1 &
+CHROME=$!; sleep 9; label Chrome 3; keys 'key code 53'; kill $CHROME
+sleep 11
 mem "after screen search"
 pkill -TERM -x lince; sleep 1
 cat "$OUT/lince.log"

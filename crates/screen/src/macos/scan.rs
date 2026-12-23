@@ -264,7 +264,10 @@ enum Role {
     /// Not clickable itself, and it hides what is outside of its frame.
     Scrolls,
     /// Not clickable, and lists only what is on screen under another name.
+    /// What it holds can be selected with a click.
     Lists(&'static str),
+    /// Of no use from the keyboard, nor what is inside.
+    Skip,
     Other,
 }
 
@@ -286,6 +289,7 @@ fn role(name: &str) -> Role {
         "AXScrollArea" => Role::Scrolls,
         "AXTable" | "AXOutline" => Role::Lists("AXVisibleRows"),
         "AXList" | "AXCollectionList" => Role::Lists("AXVisibleChildren"),
+        "AXScrollBar" | "AXSplitter" | "AXGrowArea" => Role::Skip,
         _ => Role::Other,
     }
 }
@@ -296,9 +300,9 @@ fn walk(root: &CFRetained<AXUIElement>, clip: Rect, start: Instant) -> Vec<(Rect
         .map(CFString::from_static_str);
     let names = CFArray::from_retained_objects(&names);
     let mut out = Vec::new();
-    let mut stack = vec![(root.clone(), clip)];
+    let mut stack = vec![(root.clone(), clip, false)];
     let mut visited = 0;
-    while let Some((el, clip)) = stack.pop() {
+    while let Some((el, clip, listed)) = stack.pop() {
         visited += 1;
         if visited > MAX_VISITED || start.elapsed() > MAX_SCAN {
             eprintln!("lince-screen: window too large, labelling part of it");
@@ -322,6 +326,12 @@ fn walk(root: &CFRetained<AXUIElement>, clip: Rect, start: Instant) -> Vec<(Rect
             .get(0)
             .and_then(|v| Some(role(&v.downcast_ref::<CFString>()?.to_string())))
             .unwrap_or(Role::Other);
+        let role = match role {
+            Role::Skip => continue,
+            // Files in Finder's icon view, for example.
+            Role::Other if listed => Role::Click,
+            role => role,
+        };
         let rect = values
             .get(1)
             .zip(values.get(2))
@@ -345,6 +355,7 @@ fn walk(root: &CFRetained<AXUIElement>, clip: Rect, start: Instant) -> Vec<(Rect
         let (clip, only_visible) = match role {
             Role::Scrolls if visible.is_empty() => continue,
             Role::Scrolls => (visible, None),
+            Role::Lists(_) if visible.is_empty() => continue,
             Role::Lists(name) => (clip, attribute::<CFArray>(&el, name)),
             _ => (clip, None),
         };
@@ -355,8 +366,9 @@ fn walk(root: &CFRetained<AXUIElement>, clip: Rect, start: Instant) -> Vec<(Rect
                 .and_then(|v| Some(elements(v.downcast_ref::<CFArray>()?)))
                 .unwrap_or_default(),
         };
+        let holds_items = matches!(role, Role::Lists("AXVisibleChildren"));
         // The last one pushed is visited first.
-        stack.extend(children.into_iter().rev().map(|c| (c, clip)));
+        stack.extend(children.into_iter().rev().map(|c| (c, clip, holds_items)));
     }
     out
 }
@@ -440,6 +452,7 @@ mod tests {
         assert_eq!(role("AXTextField"), Role::Click);
         assert_eq!(role("AXOutline"), Role::Lists("AXVisibleRows"));
         assert_eq!(role("AXStaticText"), Role::Other);
+        assert_eq!(role("AXScrollBar"), Role::Skip);
     }
 
     #[test]

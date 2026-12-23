@@ -104,6 +104,8 @@ fn modifiers(hk: &Hotkey) -> u32 {
 
 /// The key that types `c` on the current keyboard layout.
 fn code_typing(c: char) -> Option<u32> {
+    // The system aborts the process if asked from another thread.
+    objc2::MainThreadMarker::new()?;
     let want = u16::try_from(u32::from(c.to_ascii_lowercase())).ok()?;
     // SAFETY: the source is released after its layout data, which it owns, was
     // used; every out-pointer is a local with the size said.

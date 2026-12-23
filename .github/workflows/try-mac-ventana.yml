@@ -16,18 +16,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-15-intel]
+        os: [macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - name: Probe
-        run: |
-          mkdir -p out
-          swiftc -O .github/try-mac/probe.swift -o probe
-          open -a TextEdit README.md
-          sleep 3
-          ./probe 2>&1 | tee out/probe.txt
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Build
