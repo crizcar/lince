@@ -345,29 +345,29 @@ fn walk(root: &CFRetained<AXUIElement>, clip: Rect, start: Instant) -> Vec<(Rect
             .get(0)
             .and_then(|v| Some(role(&v.downcast_ref::<CFString>()?.to_string())))
             .unwrap_or(Role::Other);
+        let is_image = values
+            .get(0)
+            .is_some_and(|v| *v == **CFString::from_static_str("AXImage"));
+        let has_children = values
+            .get(4)
+            .is_some_and(|v| v.downcast_ref::<CFArray>().is_some_and(|c| !c.is_empty()));
         let role = match role {
             Role::Skip => continue,
-            // Files in Finder's icon view, for example.
-            Role::Other if listed => Role::Click,
+            // Files in Finder's icon view, for example. An empty group is
+            // only decoration.
+            Role::Other if listed && (is_image || has_children) => Role::Click,
             role => role,
         };
         let rect = values
             .get(1)
             .zip(values.get(2))
             .and_then(|(p, s)| Some(to_rect(point(&p)?, size(&s)?)));
-        if std::env::var_os("LINCE_AX_DUMP").is_some() {
-            let name = values
-                .get(0)
-                .and_then(|v| Some(v.downcast_ref::<CFString>()?.to_string()));
-            let n = values
-                .get(4)
-                .and_then(|v| Some(elements(v.downcast_ref::<CFArray>()?).len()));
-            eprintln!("AX {name:?} {rect:?} children={n:?} listed={listed}");
-        }
         let enabled = values
             .get(3)
             .and_then(|v| Some(v.downcast_ref::<CFBoolean>()?.as_bool()))
-            .unwrap_or(true);
+            .unwrap_or(true)
+            // Finder says that its files are disabled.
+            || (listed && role == Role::Click);
 
         // Elements without a frame (some web groups) may still have children.
         let visible = rect.map_or(clip, |r| r.intersect(&clip));
