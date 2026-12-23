@@ -82,6 +82,10 @@ pub fn run(remote: Option<Remote>) -> i32 {
             return 1;
         }
     };
+    if remote == Some(Remote::Quit) {
+        // There was none to close.
+        return 0;
+    }
     let wake = match Wake::new() {
         Ok(w) => w,
         Err(e) => {
@@ -417,6 +421,10 @@ impl App {
     }
 
     fn request(&mut self, remote: Remote) {
+        if remote == Remote::Quit {
+            self.ending = true;
+            return;
+        }
         if remote != Remote::Screen && self.launcher.is_none() {
             self.create_launcher();
         }
@@ -437,6 +445,7 @@ impl App {
                     screen.trigger();
                 }
             }
+            Remote::Quit => {}
         }
     }
 

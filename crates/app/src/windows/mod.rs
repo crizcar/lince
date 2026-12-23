@@ -38,6 +38,10 @@ pub fn run(remote: Option<Remote>) -> i32 {
             return 0;
         }
     };
+    if remote == Some(Remote::Quit) {
+        // There was none to close.
+        return 0;
+    }
 
     // SAFETY: process-wide setup on the main thread before any window exists.
     // DPI awareness is normally set by the manifest, so failure here is expected.

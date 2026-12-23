@@ -148,6 +148,11 @@ pub fn run(remote: Option<Remote>) -> i32 {
             }
         };
 
+    if remote == Some(Remote::Quit) {
+        // There was none to close.
+        return 0;
+    }
+
     let ns_app = NSApplication::sharedApplication(mtm);
     // No Dock icon and no menus, also when not started from lince.app.
     ns_app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
@@ -266,6 +271,7 @@ impl App {
                 }
             }
             Remote::Screen => self.trigger_screen(),
+            Remote::Quit => self.quit(),
         }
     }
 
