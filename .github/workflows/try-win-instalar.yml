@@ -1,0 +1,33 @@
+name: Try Windows installer
+
+on:
+  push:
+    branches: ["v02/win-instalar"]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: What the runner looks like
+        shell: pwsh
+        run: |
+          whoami /groups | Select-String "Label|S-1-5-32-544"
+          "user $env:USERNAME domain $env:USERDOMAIN session $((Get-Process -Id $PID).SessionId)"
+          quser
+          Get-Process explorer, sihost, winlogon -ErrorAction SilentlyContinue | Format-Table Name, Id, SessionId
+          Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System | Format-List EnableLUA, ConsentPromptBehaviorAdmin
+          Get-ChildItem "C:\Program Files (x86)\Inno*", "C:\Program Files\Inno*" -ErrorAction SilentlyContinue
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (Test-Path $iscc) { (Get-Item $iscc).VersionInfo.ProductVersion; Get-ChildItem "C:\Program Files (x86)\Inno Setup 6\Languages" | Select-Object -Expand Name }
+          Get-Command winget -ErrorAction SilentlyContinue | Format-List Source, Version
+          Get-ComputerInfo OsName, OsBuildNumber
+          Get-Volume | Format-Table
+          Get-Acl "C:\Program Files" | Format-List Owner, AccessToString
+          New-Item -ItemType Directory "C:\Program Files\probe" | Get-Acl | Format-List Owner
+          Start-Process explorer.exe; Start-Sleep 5
+          Get-Process explorer -ErrorAction SilentlyContinue | Format-Table Name, Id, SessionId
+          exit 0
