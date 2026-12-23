@@ -31,6 +31,9 @@ const MAX_ELEMENTS: usize = 400;
 /// labelled with what was found until then.
 const MAX_VISITED: usize = 8_000;
 const MAX_SCAN: Duration = Duration::from_millis(2_500);
+/// How often, and how many times, a page that was just asked for is looked at.
+const WAKE_STEP: Duration = Duration::from_millis(150);
+const WAKE_ROUNDS: u32 = 7;
 /// Longest wait for one answer of the target app.
 const ANSWER_SECONDS: f32 = 1.0;
 /// Guards against a lost command; the main thread cancels sooner.
@@ -218,18 +221,17 @@ fn scan(app: &AXUIElement, bundle: &str, start: Instant) -> Option<Scanned> {
     }
     let mut found = walk(&window, clip, start);
     if woke {
-        // The app builds its tree now: look again while it keeps growing.
-        for _ in 0..4 {
-            if start.elapsed() > MAX_SCAN {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(150));
+        // The app builds its tree now: wait for it to start growing, which the
+        // toolbar alone does not tell, and then for it to stop.
+        let before = found.len();
+        for _ in 0..WAKE_ROUNDS {
+            std::thread::sleep(WAKE_STEP);
             let again = walk(&window, clip, start);
             let grew = again.len() > found.len();
             if again.len() >= found.len() {
                 found = again;
             }
-            if !grew && found.len() > 3 {
+            if start.elapsed() > MAX_SCAN || (!grew && found.len() > before) {
                 break;
             }
         }
@@ -353,6 +355,15 @@ fn walk(root: &CFRetained<AXUIElement>, clip: Rect, start: Instant) -> Vec<(Rect
             .get(1)
             .zip(values.get(2))
             .and_then(|(p, s)| Some(to_rect(point(&p)?, size(&s)?)));
+        if std::env::var_os("LINCE_AX_DUMP").is_some() {
+            let name = values
+                .get(0)
+                .and_then(|v| Some(v.downcast_ref::<CFString>()?.to_string()));
+            let n = values
+                .get(4)
+                .and_then(|v| Some(elements(v.downcast_ref::<CFArray>()?).len()));
+            eprintln!("AX {name:?} {rect:?} children={n:?} listed={listed}");
+        }
         let enabled = values
             .get(3)
             .and_then(|v| Some(v.downcast_ref::<CFBoolean>()?.as_bool()))

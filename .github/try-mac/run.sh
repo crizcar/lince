@@ -8,6 +8,12 @@ mkdir -p "$OUT" "$HOME/Applications"
 APP=$HOME/Applications/lince.app
 LINCE=$APP/Contents/MacOS/lince
 shot() { screencapture -x "$OUT/$1.png"; }
+mouse() { # a real click, not an accessibility one
+  limit 10 osascript -l JavaScript -e "ObjC.import('CoreGraphics');
+    for (const kind of [5, 1, 2]) {
+      \$.CGEventPost(0, \$.CGEventCreateMouseEvent(\$(), kind, {x: $1, y: $2}, 0)); delay(0.1);
+    }"
+}
 say() { echo "== $*"; }
 front() { lsappinfo info -only name "$(lsappinfo front)"; }
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
@@ -54,7 +60,7 @@ open -a TextEdit; sleep 1
 say "Enter opens the app"; "$LINCE" --toggle; sleep 1; keys 'keystroke "calculator"'; sleep 2; shot app-icons
 keys 'key code 36'; sleep 2.5; say "front: $(front)"
 say "a click on the first row opens it"; "$LINCE" --toggle; sleep 1; keys 'keystroke "calendar"'; sleep 2
-keys 'click at {500, 290}'; sleep 2.5; say "front: $(front)"
+mouse 500 290; sleep 3; say "front: $(front)"
 say "Cmd+C copies the path"; "$LINCE" --toggle; sleep 1; keys 'keystroke "calculator"'; sleep 1.5
 keys 'keystroke "c" using command down'; sleep 1; say "clipboard: $(pbpaste)"
 open -a TextEdit; sleep 1
@@ -73,7 +79,7 @@ ls ~/Library/LaunchAgents
 sleep 1
 
 say "screen search, started from this shell"
-"$LINCE" 2>"$OUT/lince.log" & sleep 2
+LINCE_AX_DUMP=1 "$LINCE" 2>"$OUT/lince.log" & sleep 2
 mem "second start, quiet"
 open "$APP"; sleep 1; say "menu"
 limit 10 osascript -e 'tell application "System Events" to tell process "lince" to click menu bar item 1 of menu bar 1' & sleep 2
@@ -93,4 +99,4 @@ CHROME=$!; sleep 9; label Chrome 3; keys 'key code 53'; kill $CHROME
 sleep 11
 mem "after screen search"
 pkill -TERM -x lince; sleep 1
-cat "$OUT/lince.log"
+grep -v "^AX" "$OUT/lince.log"
