@@ -1,0 +1,55 @@
+name: try win-app
+
+on:
+  push:
+    branches: ["v02/win-app"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: try-win-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - run: cargo build --release -p lince-screen --example try
+      - uses: actions/upload-artifact@v7
+        with:
+          name: try-bin
+          path: |
+            target/release/lince.exe
+            target/release/examples/try.exe
+
+  drive:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: usage, script: "win-usage.ps1" }
+          - { name: chrome, script: "win-browser.ps1 -Browser chrome" }
+          - { name: msedge, script: "win-browser.ps1 -Browser msedge" }
+    name: ${{ matrix.name }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: try-bin
+          path: target/release
+      - shell: pwsh
+        run: ./.github/scripts/${{ matrix.script }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots-${{ matrix.name }}
+          path: try-out
