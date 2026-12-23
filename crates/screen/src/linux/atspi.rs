@@ -358,6 +358,12 @@ pub async fn scan(pid: Option<u32>, from: Coordinates, names: bool) -> Result<Op
     };
     let started = Instant::now();
     let frame = extents(&conn, &window, from).await.unwrap_or_default();
+    let debug = std::env::var_os("LINCE_DEBUG").is_some();
+    if debug {
+        let kids = call::<Vec<Object>, _>(&conn, &window, ACCESSIBLE, "GetChildren", &()).await;
+        let states = state_of(&conn, &window).await;
+        eprintln!("window {window:?} frame {frame:?} states {states:x} children {kids:?}");
+    }
     let mut found = Vec::new();
     let mut level = vec![window];
     let mut seen = 0;
@@ -410,6 +416,9 @@ pub async fn scan(pid: Option<u32>, from: Coordinates, names: bool) -> Result<Op
         })
         .collect())
     .await;
+    if debug {
+        eprintln!("{seen} nodes, {} of use: {details:?}", found.len());
+    }
     let elements = found
         .into_iter()
         .zip(details)

@@ -16,6 +16,7 @@ base = tempfile.mkdtemp()
 home = make_home(base)
 env = lince_env(home)
 env.pop("WAYLAND_DISPLAY", None)
+env["LINCE_DEBUG"] = "1"
 
 
 def desk_said(word):
@@ -130,8 +131,8 @@ print("notifications:", desk_said("NOTIFY"))
 print("ms from asking to having the focus:", [round(t) for t in times])
 
 # Screen search: labels over a GTK window, clicked by typing.
-demo = subprocess.Popen(["/usr/bin/python3", f"{here}/demo_window.py"], stdout=desk_log, stderr=subprocess.DEVNULL, text=True)
-if until(lambda: sh("xdotool", "search", "--onlyvisible", "--name", "^Demo$"), 8):
+demo = subprocess.Popen(["/usr/bin/python3", f"{here}/demo_window.py"], stdout=desk_log, stderr=desk_log, text=True)
+if until(lambda: sh("xdotool", "search", "--onlyvisible", "--name", "^Demo$"), 20):
     time.sleep(1.5); sh("xdotool", "windowfocus", "--sync", sh("xdotool", "search", "--onlyvisible", "--name", "^Demo$").split("\n")[0])
     for turn in range(5):
         key("ctrl+m"); time.sleep(2 if turn == 0 else 0.8); shot(f"7-labels-{turn}")

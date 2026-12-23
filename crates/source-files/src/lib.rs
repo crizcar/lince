@@ -763,6 +763,51 @@ mod tests {
         }
     }
 
+    /// Longest wait of a search while the overlay is merged:
+    /// `cargo test --release -p lince-source-files bench_merge -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    #[cfg(windows)]
+    fn bench_merge() {
+        for shared in [false, true] {
+            let mut ix = realistic(2_000_000);
+            for r in 0..30_000u64 {
+                ix.upsert(4_000_000 + r, 5, &format!("new {r}.txt"), false);
+            }
+            let index = RwLock::new(ix);
+            let before = private_bytes();
+            let done = AtomicBool::new(false);
+            let (took, wait) = std::thread::scope(|s| {
+                let reader = s.spawn(|| {
+                    let mut worst = std::time::Duration::ZERO;
+                    while !done.load(Ordering::Acquire) {
+                        let t = Instant::now();
+                        drop(index.read());
+                        worst = worst.max(t.elapsed());
+                        std::thread::sleep(std::time::Duration::from_micros(200));
+                    }
+                    worst
+                });
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                let t = Instant::now();
+                if shared {
+                    index::merge_overlay(&index);
+                } else {
+                    index.write().compact();
+                }
+                let took = t.elapsed();
+                done.store(true, Ordering::Release);
+                (took, reader.join().unwrap())
+            });
+            let after = private_bytes();
+            println!(
+                "shared {shared}: merge {took:.1?}, longest wait {wait:.1?}, private {} -> {} KiB",
+                before.0 / 1024,
+                after.0 / 1024
+            );
+        }
+    }
+
     /// (current, peak) private bytes of this process.
     #[cfg(windows)]
     fn private_bytes() -> (usize, usize) {

@@ -27,6 +27,8 @@ pub struct Host {
     pub notifier: Arc<Notifier>,
     /// The welcome of the first run, until something is opened.
     pub tips: Mutex<Vec<Tip>>,
+    /// The user already knows that the history cannot be saved.
+    pub unsaved_reported: AtomicBool,
 }
 
 /// Whether the launcher should say the file index is still being built.
@@ -39,6 +41,20 @@ pub fn still_indexing(state: IndexState, failed: bool) -> bool {
 }
 
 impl Host {
+    /// Say it once: results still open, only their order suffers.
+    fn report_unsaved(&self, error: &std::io::Error) {
+        eprintln!(
+            "lince: could not save {}: {error}",
+            self.usage_path.display()
+        );
+        if !self.unsaved_reported.swap(true, Ordering::Relaxed) {
+            let text = self
+                .i18n
+                .t_args("app.usage_unsaved", &[("error", &error.to_string())]);
+            self.notifier.push(text, Severity::Warning);
+        }
+    }
+
     /// Show these lines (see [`crate::welcome::tips`]) under the empty search
     /// box from the next time the launcher opens.
     #[cfg_attr(target_os = "macos", allow(dead_code))]
@@ -69,7 +85,9 @@ impl lince_ui::LauncherHost for Host {
                             .record(&hit.action.key(), lince_core::usage::now_unix());
                         usage.clone()
                     };
-                    crate::config_io::save_usage(&self.usage_path, &snapshot);
+                    if let Err(e) = crate::config_io::save_usage(&self.usage_path, &snapshot) {
+                        self.report_unsaved(&e);
+                    }
                 }
             }
             Err(e) => {

@@ -18,6 +18,7 @@ reload_error = "No se pudo recargar la configuración ({error}). Se mantienen lo
 config_reloaded_language = "Configuración recargada. El idioma cambia la próxima vez que se inicie lince."
 usage_corrupt = "No se pudo leer el historial de uso y se reinició. El archivo dañado se guardó como {path}."
 usage_corrupt_nobackup = "No se pudo leer el historial de uso y se reinició, y no se pudo conservar el archivo dañado ({error})."
+usage_unsaved = "No se pudo recordar lo que abres ({error}). lince funciona igual, pero no pondrá primero lo que más usas."
 config_adjusted = "Algunos ajustes estaban fuera de rango y se corrigieron: {details}"
 index_unsupported = "La búsqueda de archivos solo está disponible en Windows."
 index_internal = "La búsqueda de archivos no pudo iniciarse (error {code})."
@@ -81,8 +82,14 @@ reveal = "no se pudo mostrar \"{path}\" en el Explorador: {error}"
 clipboard_busy = "el portapapeles está ocupado (otro programa lo tiene abierto)"
 clipboard = "no se pudo copiar al portapapeles: {error}"
 
+[welcome]
+space = "Espacio"
+launcher = "Abre y cierra lince desde cualquier programa"
+screen = "Pone letras en los botones y enlaces: escribe una para hacer clic"
+open = "Abre lo que elegiste. Esc cierra lince"
+taken = "Lo usa otro programa. Cámbialo en el menú del ícono de lince"
+
 [windows]
-autostart_other_user = "No se instaló: tu cuenta no es administradora, así que Windows no puede iniciar lince por ti. Ábrelo desde el menú Inicio."
 hotkey_taken = "{hotkey} lo usa otro programa, así que no abre lince. Haz clic aquí para elegir otro."
 hotkey_taken_screen = "{hotkey} lo usa otro programa, así que no pone letras en la pantalla. Haz clic aquí para elegir otro."
 hotkeys_menu = "Cambiar los atajos…"
@@ -92,6 +99,7 @@ hotkey_busy = "{hotkey} (ocupado)"
 hotkey_other = "Otro… (archivo de configuración)"
 hotkey_changed = "Listo. El atajo nuevo es {hotkey}."
 hotkey_save_failed = "No se pudo guardar el atajo: {error}"
+autostart_other_user = "No se instaló: tu cuenta no es administradora, así que Windows no puede iniciar lince por ti. Ábrelo desde el menú Inicio."
 
 [linux]
 autostart = "Iniciar al entrar a mi sesión"
@@ -110,9 +118,3 @@ broken_entry = "la aplicación no está bien instalada"
 no_terminal = "necesita una terminal y no se encontró ninguna"
 no_handler = "no hay ningún programa para abrir este tipo de archivo"
 
-[welcome]
-space = "Espacio"
-launcher = "Abre y cierra lince desde cualquier programa"
-screen = "Pone letras en los botones y enlaces: escribe una para hacer clic"
-open = "Abre lo que elegiste. Esc cierra lince"
-taken = "Lo usa otro programa. Cámbialo en el menú del ícono de lince"

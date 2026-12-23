@@ -399,6 +399,9 @@ impl Inner {
         } else {
             (clip.left - scan.frame.left, clip.top - scan.frame.top)
         };
+        if std::env::var_os("LINCE_DEBUG").is_some() {
+            eprintln!("clip {clip:?} frame {:?} shift {shift:?}", scan.frame);
+        }
         let items = scan
             .elements
             .into_iter()

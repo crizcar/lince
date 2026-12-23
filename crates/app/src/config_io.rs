@@ -273,13 +273,7 @@ fn back_up_corrupt(path: &Path, as_user: bool) -> UsageIssue {
     }
 }
 
-pub fn save_usage(path: &Path, usage: &UsageStore) {
-    if let Err(e) = write_usage(path, usage) {
-        eprintln!("lince: could not save {}: {e}", path.display());
-    }
-}
-
-fn write_usage(path: &Path, usage: &UsageStore) -> io::Result<()> {
+pub fn save_usage(path: &Path, usage: &UsageStore) -> io::Result<()> {
     write_atomic(path, &usage.to_toml().map_err(io::Error::other)?)
 }
 
@@ -523,7 +517,7 @@ mod tests {
         assert!(missing.store.is_empty() && missing.issue.is_none());
         let mut u = UsageStore::default();
         u.record("c:\\x.exe", 42);
-        save_usage(&path, &u);
+        save_usage(&path, &u).unwrap();
         let loaded = load_usage(&path);
         assert_eq!(loaded.store, u);
         assert!(loaded.issue.is_none());
@@ -549,7 +543,7 @@ mod tests {
         assert!(load_usage(&path).issue.is_none());
         let mut u = UsageStore::default();
         u.record("k", 1);
-        save_usage(&path, &u);
+        save_usage(&path, &u).unwrap();
         assert_eq!(fs::read_to_string(&backup).unwrap(), "not = [valid");
         let _ = fs::remove_dir_all(&dir);
     }

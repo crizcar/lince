@@ -18,6 +18,7 @@ reload_error = "Could not reload the configuration ({error}). Keeping the curren
 config_reloaded_language = "Configuration reloaded. The language changes the next time lince starts."
 usage_corrupt = "The usage history could not be read and was reset. The damaged file was kept as {path}."
 usage_corrupt_nobackup = "The usage history could not be read and was reset, and the damaged file could not be kept ({error})."
+usage_unsaved = "What you open could not be remembered ({error}). lince works the same, but it will not put your favorites first."
 config_adjusted = "Some settings were out of range and were corrected: {details}"
 index_unsupported = "File search is only available on Windows."
 index_internal = "File search could not start (error {code})."
@@ -81,8 +82,14 @@ reveal = "cannot show \"{path}\" in Explorer: {error}"
 clipboard_busy = "the clipboard is busy (another program has it open)"
 clipboard = "cannot copy to the clipboard: {error}"
 
+[welcome]
+space = "Space"
+launcher = "Opens and closes lince from any program"
+screen = "Puts letters on the buttons and links: type one to click it"
+open = "Opens what you picked. Esc closes lince"
+taken = "Another program uses it. Change it in the menu of the lince icon"
+
 [windows]
-autostart_other_user = "Not installed: your account is not an administrator, so Windows cannot start lince for you by itself. Open it from the Start menu."
 hotkey_taken = "{hotkey} is used by another program, so it does not open lince. Click here to pick another one."
 hotkey_taken_screen = "{hotkey} is used by another program, so it does not put letters on the screen. Click here to pick another one."
 hotkeys_menu = "Change the hotkeys…"
@@ -92,6 +99,7 @@ hotkey_busy = "{hotkey} (in use)"
 hotkey_other = "Another one… (settings file)"
 hotkey_changed = "Done. The new hotkey is {hotkey}."
 hotkey_save_failed = "Could not save the hotkey: {error}"
+autostart_other_user = "Not installed: your account is not an administrator, so Windows cannot start lince for you by itself. Open it from the Start menu."
 
 [linux]
 autostart = "Start when I log in"
@@ -110,9 +118,3 @@ broken_entry = "the app is not installed correctly"
 no_terminal = "it needs a terminal and none was found"
 no_handler = "no program is set up to open this kind of file"
 
-[welcome]
-space = "Space"
-launcher = "Opens and closes lince from any program"
-screen = "Puts letters on the buttons and links: type one to click it"
-open = "Opens what you picked. Esc closes lince"
-taken = "Another program uses it. Change it in the menu of the lince icon"

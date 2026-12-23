@@ -17,11 +17,10 @@
 //!
 //! # Chromium / Electron
 //!
-//! Chromium builds its accessibility tree lazily, when it notices a UIA
-//! client. When a `Chrome_WidgetWin*` window yields fewer than 3 elements the
-//! scanner re-queries, up to three times 100 ms apart, for as long as the
-//! count keeps growing; even so the very first scan of a page can come back
-//! short, and the next one is complete.
+//! Chromium builds a page's accessibility tree lazily, when it notices a UIA
+//! client. In a `Chrome_WidgetWin*` window the scanner first makes sure that
+//! the page has contents, waiting for it if needed (at most 1.5 s, and only
+//! the first time), and then re-queries for as long as the count keeps growing.
 
 mod overlay;
 mod scan;
