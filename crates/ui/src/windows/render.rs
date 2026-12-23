@@ -34,6 +34,7 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
 use windows::core::{BOOL, HSTRING, Result, w};
 
+use crate::Tip;
 use crate::icons::Pixels;
 use crate::layout::{Layout, caret_width, kind_column_width, m};
 use crate::lru::Lru;
@@ -161,6 +162,7 @@ enum FontId {
     Title,
     Sub,
     Kind,
+    Key,
     Small,
     Glyph,
     GlyphSmall,
@@ -172,6 +174,7 @@ struct Fonts {
     title: IDWriteTextFormat,
     sub: IDWriteTextFormat,
     kind: IDWriteTextFormat,
+    key: IDWriteTextFormat,
     small: IDWriteTextFormat,
     glyph: IDWriteTextFormat,
     glyph_small: IDWriteTextFormat,
@@ -192,6 +195,7 @@ impl Fonts {
             title: f.format(ui, m::TITLE_FONT, n, lead, Trim::End)?,
             sub: f.format(small, m::SUB_FONT, n, lead, Trim::Path)?,
             kind: f.format(small, m::SUB_FONT, n, tail, Trim::End)?,
+            key: f.format(small, m::SUB_FONT, n, mid, Trim::End)?,
             small: f.format(small, m::STATUS_FONT, n, lead, Trim::End)?,
             glyph: f.format(ic, 16.0, n, mid, Trim::None)?,
             glyph_small: f.format(ic, 12.0, n, mid, Trim::None)?,
@@ -205,6 +209,7 @@ impl Fonts {
             FontId::Title => &self.title,
             FontId::Sub => &self.sub,
             FontId::Kind => &self.kind,
+            FontId::Key => &self.key,
             FontId::Small => &self.small,
             FontId::Glyph => &self.glyph,
             FontId::GlyphSmall => &self.glyph_small,
@@ -293,6 +298,7 @@ pub struct Frame<'a> {
     pub no_results: &'a str,
     pub status: Option<&'a str>,
     pub kind_labels: &'a [String; 3],
+    pub tips: &'a [Tip],
     /// Horizontal scroll of the search text; updated to keep the caret visible.
     pub scroll_x: &'a mut f32,
     /// DPI, for hairlines.
@@ -756,7 +762,7 @@ impl Gfx {
             rt.PopAxisAlignedClip();
 
             let c = lay.content;
-            if c.rows > 0 || c.no_results || c.status {
+            if c.rows > 0 || c.no_results || c.status || c.tips > 0 {
                 self.fill(
                     rect(0.0, m::SEARCH_H - hair, width, m::SEARCH_H),
                     0.0,
@@ -855,6 +861,25 @@ impl Gfx {
                 );
             }
 
+            let tips = if strip { 0 } else { c.tips };
+            for (i, tip) in fr.tips.iter().take(tips).enumerate() {
+                let t = lay.tip_top(i);
+                let mid = t + m::TIP_H / 2.0;
+                let kl = m::LIST_PAD + m::ROW_PAD_X;
+                let half = m::KEY_H / 2.0 + 2.0;
+                let key = rect(kl, mid - half, kl + m::TIP_KEY_W, mid + half);
+                self.fill(key, 4.0, p.key_fill);
+                self.outline(key, 4.0, hair, p.selected_edge);
+                self.text(f, &tip.key, FontId::Key, key, p.text);
+                let text = rect(
+                    key.right + m::ICON_GAP,
+                    t,
+                    width - m::SEARCH_PAD_X,
+                    t + m::TIP_H,
+                );
+                self.text(f, &tip.text, FontId::Title, text, p.text);
+            }
+
             if !strip && c.rows == 0 && c.no_results {
                 let t = lay.list_top();
                 self.text(
@@ -868,7 +893,7 @@ impl Gfx {
 
             if let Some(s) = fr.status.filter(|_| c.status && !strip) {
                 let t = lay.status_top();
-                if c.rows > 0 || c.no_results {
+                if c.rows > 0 || c.no_results || c.tips > 0 {
                     self.fill(rect(0.0, t, width, t + hair), 0.0, p.separator);
                 }
                 self.text(

@@ -82,11 +82,7 @@ clipboard_busy = "the clipboard is busy (another program has it open)"
 clipboard = "cannot copy to the clipboard: {error}"
 
 [macos]
-missing = "it is not there any more"
-open_failed = "macOS could not open it, or has no app for this kind of file"
-clipboard_failed = "cannot copy to the clipboard"
-space = "Space"
-welcome = "lince is ready. Press {hotkey} to search. Its icon is in the menu bar."
+quit = "Quit lince"
 autostart = "Open at login"
 autostart_enabled = "lince will open when you log in."
 autostart_disabled = "lince will no longer open when you log in."
@@ -94,6 +90,27 @@ autostart_failed = "Could not change opening at login: {error}"
 autostart_move = "Move lince to the Applications folder first, open it from there and try again."
 screen_permission = "To click with the keyboard, lince needs the Accessibility permission. Turn on lince in the list that opened, then press the shortcut again."
 screen_permission_lost = "macOS dropped the Accessibility permission because lince was updated. In the list that opened, select lince, remove it with the − button, add it again with + and turn it on."
+missing = "it is not there any more"
+open_failed = "macOS could not open it, or has no app for this kind of file"
+clipboard_failed = "cannot copy to the clipboard"
+
+[welcome]
+space = "Space"
+launcher = "Opens and closes lince from any program"
+screen = "Puts letters on the buttons and links: type one to click it"
+open = "Opens what you picked. Esc closes lince"
+taken = "Another program uses it. Change it in the menu of the lince icon"
+
+[windows]
+hotkey_taken = "{hotkey} is used by another program, so it does not open lince. Click here to pick another one."
+hotkey_taken_screen = "{hotkey} is used by another program, so it does not put letters on the screen. Click here to pick another one."
+hotkeys_menu = "Change the hotkeys…"
+hotkey_launcher = "Open lince with:"
+hotkey_screen = "Letters on the screen with:"
+hotkey_busy = "{hotkey} (in use)"
+hotkey_other = "Another one… (settings file)"
+hotkey_changed = "Done. The new hotkey is {hotkey}."
+hotkey_save_failed = "Could not save the hotkey: {error}"
 
 [windows]
 autostart_other_user = "Not installed: your account is not an administrator, so Windows cannot start lince for you by itself. Open it from the Start menu."

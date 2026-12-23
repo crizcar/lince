@@ -35,6 +35,10 @@ pub mod m {
     pub const KEY_GAP: f32 = 10.0;
     /// "No results" line.
     pub const EMPTY_H: f32 = 52.0;
+    /// One line of the welcome: a keycap and what it does.
+    pub const TIP_H: f32 = 34.0;
+    /// Width of the keycaps of the welcome, all alike.
+    pub const TIP_KEY_W: f32 = 104.0;
     /// Status line at the bottom.
     pub const STATUS_H: f32 = 32.0;
     pub const STATUS_FONT: f32 = 12.0;
@@ -46,6 +50,8 @@ pub struct Content {
     pub rows: usize,
     pub no_results: bool,
     pub status: bool,
+    /// Lines of the welcome (only while there are no rows).
+    pub tips: usize,
 }
 
 /// Vertical layout of the window, all in DIPs.
@@ -75,8 +81,15 @@ impl Layout {
         (m::LIST_PAD, top, self.width - m::LIST_PAD, top + m::ROW_H)
     }
 
+    /// Top of line `i` of the welcome.
+    pub fn tip_top(&self, i: usize) -> f32 {
+        self.list_top() + m::LIST_PAD + i as f32 * m::TIP_H
+    }
+
     fn list_h(&self) -> f32 {
-        if self.content.rows > 0 {
+        if self.content.rows == 0 && self.content.tips > 0 {
+            2.0 * m::LIST_PAD + self.content.tips as f32 * m::TIP_H
+        } else if self.content.rows > 0 {
             2.0 * m::LIST_PAD + self.content.rows as f32 * m::ROW_H
         } else if self.content.no_results {
             m::EMPTY_H
@@ -222,6 +235,7 @@ mod tests {
                 rows,
                 no_results,
                 status,
+                tips: 0,
             },
         )
     }
@@ -247,6 +261,16 @@ mod tests {
             lay(2, false, true).height(),
             lay(2, false, false).height() + m::STATUS_H
         );
+    }
+
+    #[test]
+    fn tips_take_the_place_of_rows() {
+        let mut l = lay(0, false, true);
+        l.content.tips = 3;
+        assert_eq!(l.status_top(), l.tip_top(3) + m::LIST_PAD);
+        assert_eq!(l.row_at(100.0, l.tip_top(1)), None);
+        l.content.rows = 2;
+        assert_eq!(l.height(), lay(2, false, true).height());
     }
 
     #[test]

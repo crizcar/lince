@@ -82,11 +82,7 @@ clipboard_busy = "el portapapeles está ocupado (otro programa lo tiene abierto)
 clipboard = "no se pudo copiar al portapapeles: {error}"
 
 [macos]
-missing = "ya no está ahí"
-open_failed = "macOS no pudo abrirlo o no tiene una app para este tipo de archivo"
-clipboard_failed = "no se pudo copiar al portapapeles"
-space = "Espacio"
-welcome = "lince está listo. Pulsa {hotkey} para buscar. Su ícono está en la barra de menú."
+quit = "Salir de lince"
 autostart = "Abrir al iniciar sesión"
 autostart_enabled = "lince se abrirá cuando inicies sesión."
 autostart_disabled = "lince ya no se abrirá cuando inicies sesión."
@@ -94,6 +90,27 @@ autostart_failed = "No se pudo cambiar la apertura al iniciar sesión: {error}"
 autostart_move = "Primero mueve lince a la carpeta Aplicaciones, ábrelo desde ahí y vuelve a intentarlo."
 screen_permission = "Para hacer clic con el teclado, lince necesita el permiso de Accesibilidad. Activa lince en la lista que se abrió y vuelve a pulsar el atajo."
 screen_permission_lost = "macOS quitó el permiso de Accesibilidad porque lince se actualizó. En la lista que se abrió, selecciona lince, quítalo con el botón −, agrégalo de nuevo con + y actívalo."
+missing = "ya no está ahí"
+open_failed = "macOS no pudo abrirlo o no tiene una app para este tipo de archivo"
+clipboard_failed = "no se pudo copiar al portapapeles"
+
+[welcome]
+space = "Espacio"
+launcher = "Abre y cierra lince desde cualquier programa"
+screen = "Pone letras en los botones y enlaces: escribe una para hacer clic"
+open = "Abre lo que elegiste. Esc cierra lince"
+taken = "Lo usa otro programa. Cámbialo en el menú del ícono de lince"
+
+[windows]
+hotkey_taken = "{hotkey} lo usa otro programa, así que no abre lince. Haz clic aquí para elegir otro."
+hotkey_taken_screen = "{hotkey} lo usa otro programa, así que no pone letras en la pantalla. Haz clic aquí para elegir otro."
+hotkeys_menu = "Cambiar los atajos…"
+hotkey_launcher = "Abrir lince con:"
+hotkey_screen = "Letras en la pantalla con:"
+hotkey_busy = "{hotkey} (ocupado)"
+hotkey_other = "Otro… (archivo de configuración)"
+hotkey_changed = "Listo. El atajo nuevo es {hotkey}."
+hotkey_save_failed = "No se pudo guardar el atajo: {error}"
 
 [windows]
 autostart_other_user = "No se instaló: tu cuenta no es administradora, así que Windows no puede iniciar lince por ti. Ábrelo desde el menú Inicio."
