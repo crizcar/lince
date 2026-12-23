@@ -93,11 +93,12 @@ impl Instance {
     fn accept(&self) -> Option<Option<Remote>> {
         let (mut stream, _) = self.listener.as_ref()?.accept().ok()?;
         let mut code = [0];
-        // Never wait long for somebody who connects and says nothing.
-        let read = stream
-            .set_nonblocking(false)
-            .and_then(|()| stream.set_read_timeout(Some(Duration::from_millis(200))))
-            .and_then(|()| stream.read_exact(&mut code));
+        // Never wait long for somebody who connects and says nothing. macOS
+        // refuses these once the other side closed, and then reading does not
+        // wait anyway.
+        let _ = stream.set_nonblocking(false);
+        let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
+        let read = stream.read_exact(&mut code);
         Some(read.ok().and_then(|()| Remote::from_code(code[0].into())))
     }
 }

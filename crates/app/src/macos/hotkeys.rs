@@ -145,7 +145,7 @@ fn code_typing(c: char) -> Option<u32> {
 /// Where the key is on a US keyboard.
 fn us_code(c: char) -> Option<u32> {
     // In key code order; spaces are keys that type something else.
-    const KEYS: &str = "asdfghzxcv bqweryt123465=97-80]ou[ip lj'k;\\,/nm. `";
+    const KEYS: &str = "asdfhgzxcv bqweryt123465=97-80]ou[ip lj'k;\\,/nm.  `";
     KEYS.find(c.to_ascii_lowercase()).map(|i| i as u32)
 }
 
@@ -339,6 +339,8 @@ mod tests {
     fn us_positions() {
         for (c, code) in [
             ('a', 0),
+            ('h', 4),
+            ('g', 5),
             ('b', 11),
             ('q', 12),
             ('1', 18),

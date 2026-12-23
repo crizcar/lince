@@ -82,6 +82,7 @@ clipboard_busy = "el portapapeles está ocupado (otro programa lo tiene abierto)
 clipboard = "no se pudo copiar al portapapeles: {error}"
 
 [macos]
+quit = "Salir de lince"
 autostart = "Abrir al iniciar sesión"
 autostart_enabled = "lince se abrirá cuando inicies sesión."
 autostart_disabled = "lince ya no se abrirá cuando inicies sesión."

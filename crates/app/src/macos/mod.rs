@@ -354,7 +354,7 @@ impl App {
                 autostart::is_installed(),
             ),
             Item::Separator,
-            command(CMD_EXIT, "tray.exit", true, false),
+            command(CMD_EXIT, "macos.quit", true, false),
         ]
     }
 

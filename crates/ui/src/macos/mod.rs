@@ -684,8 +684,6 @@ fn to_image(px: &Pixels) -> Option<Retained<NSImage>> {
     if w == 0 || h == 0 || px.data.len() < w * h * 4 {
         return None;
     }
-    // BGRA in memory is ARGB as little-endian 32-bit words.
-    let format = NSBitmapFormat::AlphaFirst | NSBitmapFormat::ThirtyTwoBitLittleEndian;
     // SAFETY: null planes make it allocate `h` rows of `w * 4` bytes, which
     // are filled right below from as many bytes of `px`.
     let rep = unsafe {
@@ -699,7 +697,7 @@ fn to_image(px: &Pixels) -> Option<Retained<NSImage>> {
             true,
             false,
             NSDeviceRGBColorSpace,
-            format,
+            NSBitmapFormat(0),
             (w * 4) as isize,
             32,
         )?;
@@ -707,11 +705,41 @@ fn to_image(px: &Pixels) -> Option<Retained<NSImage>> {
         if data.is_null() {
             return None;
         }
-        std::ptr::copy_nonoverlapping(px.data.as_ptr(), data, w * h * 4);
+        // RGBA: AppKit does not honor the byte orders it lets one declare.
+        let out = std::slice::from_raw_parts_mut(data, w * h * 4);
+        for (to, &[b, g, r, a]) in out
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(px.data.as_chunks().0)
+        {
+            *to = [r, g, b, a];
+        }
         rep
     };
     let size = NSSize::new(m::ICON.into(), m::ICON.into());
     let image = NSImage::initWithSize(<NSImage as objc2::AnyThread>::alloc(), size);
     image.addRepresentation(&rep);
     Some(image)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn icons_keep_their_colors() {
+        // Opaque orange, as BGRA.
+        let px = Pixels {
+            width: 2,
+            height: 2,
+            data: [0, 128, 255, 255].repeat(4),
+        };
+        let image = to_image(&px).expect("image");
+        let rep = image.representations().firstObject().expect("rep");
+        let rep = rep.downcast::<NSBitmapImageRep>().expect("bitmap");
+        let c = rep.colorAtX_y(1, 1).expect("color");
+        assert!(c.redComponent() > 0.9 && c.blueComponent() < 0.1);
+        assert!((0.4..0.6).contains(&c.greenComponent()));
+    }
 }

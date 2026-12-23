@@ -359,9 +359,10 @@ fn walk(root: &CFRetained<AXUIElement>, clip: Rect, start: Instant) -> Vec<(Rect
             Role::Lists(name) => (clip, attribute::<CFArray>(&el, name)),
             _ => (clip, None),
         };
-        let children = match only_visible {
-            Some(some) => elements(&some),
-            None => values
+        // Finder's icon view says that nothing is visible: then, all of them.
+        let children = match only_visible.map(|some| elements(&some)) {
+            Some(some) if !some.is_empty() => some,
+            _ => values
                 .get(4)
                 .and_then(|v| Some(elements(v.downcast_ref::<CFArray>()?)))
                 .unwrap_or_default(),

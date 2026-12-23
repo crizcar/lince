@@ -82,6 +82,7 @@ clipboard_busy = "the clipboard is busy (another program has it open)"
 clipboard = "cannot copy to the clipboard: {error}"
 
 [macos]
+quit = "Quit lince"
 autostart = "Open at login"
 autostart_enabled = "lince will open when you log in."
 autostart_disabled = "lince will no longer open when you log in."
