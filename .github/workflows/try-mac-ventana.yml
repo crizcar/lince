@@ -1,0 +1,32 @@
+name: Try macOS window
+
+on:
+  push:
+    branches: ["v02/mac-ventana"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: try-mac-ventana
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and run the probe
+        run: |
+          mkdir -p out
+          swiftc -O .github/try-mac/probe.swift -o probe
+          codesign -dv probe 2>&1 | grep -i signature || true
+          open -a TextEdit README.md
+          sleep 5
+          ./probe 2>&1 | tee out/probe.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe
+          path: out
