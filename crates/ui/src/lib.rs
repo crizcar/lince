@@ -36,7 +36,7 @@ mod platform;
 mod platform;
 
 #[cfg(target_os = "linux")]
-pub use platform::{Appearance, Clipboard, Wake};
+pub use platform::{Appearance, Clipboard, Ink, Painter, Wake, parse_dpi};
 
 /// What the launcher needs from the app. Called from a worker thread
 /// (`search`) and from the UI thread (everything else).

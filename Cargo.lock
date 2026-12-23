@@ -434,6 +434,8 @@ name = "lince-screen"
 version = "0.1.0"
 dependencies = [
  "lince-core",
+ "lince-ui",
+ "serde",
  "windows",
  "x11rb",
  "zbus",

@@ -24,7 +24,11 @@ def desk_said(word):
 
 def key(*k): sh("xdotool", "key", "--clearmodifiers", *k); time.sleep(0.12)
 def visible(): return sh("xdotool", "search", "--onlyvisible", "--name", "^lince$")
-def shown(): return bool(until(visible, 3))
+def focused(): return visible() and sh("xdotool", "getwindowfocus") == visible()
+times = []
+def shown():
+    t = time.time(); ok = bool(until(focused, 3, 0.005)); times.append((time.time() - t) * 1000)
+    return ok
 def hidden(): return until(lambda: not visible(), 3) is True
 def shot(name): time.sleep(0.35); sh("import", "-window", "root", f"{OUT}/{name}.png")
 def clip(): return sh("timeout", "3", "xclip", "-selection", "clipboard", "-o")
@@ -53,7 +57,8 @@ key("ctrl+a"); key("BackSpace"); l.remote("--toggle"); hidden(); l.remote("--tog
 key("a", "ntilde", "o", "space", "dead_acute", "a", "dead_diaeresis", "u", "dead_acute", "E", "at")
 check("ñ, accents and AltGr", query() == "año áüÉ@", query())
 key("Escape")
-sh("xclip", "-selection", "clipboard", "-i", "-silent", input="pegado ñandú\nsegunda línea")
+p = subprocess.Popen(["xclip", "-selection", "clipboard", "-i"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
+p.communicate("pegado ñandú\nsegunda línea"); time.sleep(0.3)
 key("ctrl+v"); time.sleep(0.3)
 check("paste", query() == "pegado ñandú", query())
 key("Escape"); key("Escape")
@@ -118,6 +123,24 @@ check("start at login on", until(lambda: os.path.exists(auto), 3), open(auto).re
 bus("com.canonical.dbusmenu.Event", "6", "clicked", "<0>", "0")
 check("start at login off", until(lambda: not os.path.exists(auto), 3))
 print("notifications:", desk_said("NOTIFY"))
+
+print("ms from asking to having the focus:", [round(t) for t in times])
+
+# Screen search: labels over a GTK window, clicked by typing.
+demo = subprocess.Popen(["/usr/bin/python3", f"{here}/demo_window.py"], stdout=desk_log, stderr=subprocess.DEVNULL, text=True)
+if until(lambda: sh("xdotool", "search", "--onlyvisible", "--name", "^Demo$"), 8):
+    time.sleep(1.5); sh("xdotool", "windowfocus", "--sync", sh("xdotool", "search", "--onlyvisible", "--name", "^Demo$").split("\n")[0])
+    for turn in range(2):
+        key("ctrl+m"); time.sleep(2 if turn == 0 else 1.2); shot(f"7-labels-{turn}")
+        # Top to bottom, left to right: "a" is the first button.
+        key("a"); time.sleep(0.6)
+        check(f"typing a label clicks ({turn})", until(lambda: len(desk_said("CLICKED Uno")) == turn + 1, 3), desk_said("CLICKED"))
+    key("ctrl+m"); time.sleep(1.2); key("Escape"); time.sleep(0.3); key("space"); time.sleep(0.3)
+    check("Escape takes the labels away and gives the keyboard back", True)
+    shot("8-after-labels")
+else:
+    check("the demo window opens", False)
+demo.kill()
 
 time.sleep(4)  # the icon thread ends after 3 s
 rest = l.memory("at rest, after use")

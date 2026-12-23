@@ -13,9 +13,10 @@ use std::time::Instant;
 use crate::Launcher;
 use crate::theme::{DEFAULT_ACCENT, Palette, Rgba};
 
+pub use render::{Ink, Painter};
 pub use wake::Wake;
-pub use window::Clipboard;
 pub(crate) use window::Inner;
+pub use window::{Clipboard, parse_dpi};
 
 /// How the desktop is set up to look.
 #[derive(Debug, Clone, PartialEq)]
@@ -58,6 +59,12 @@ impl Launcher {
 
     pub fn set_appearance(&self, appearance: Appearance) {
         self.inner.set_appearance(appearance);
+    }
+
+    /// Show everything the host has while nothing is typed: for a list to
+    /// choose from.
+    pub fn list_all(&self) {
+        self.inner.list_all();
     }
 
     pub fn clipboard(&self) -> Clipboard {

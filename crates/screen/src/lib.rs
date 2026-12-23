@@ -26,6 +26,8 @@ mod platform;
 
 pub use crate::labels::DEFAULT_ALPHABET;
 pub use platform::ScreenSearch;
+#[cfg(target_os = "linux")]
+pub use platform::{ElementKind, Item};
 
 /// Options; strings come from `lince_core::I18n`.
 #[derive(Debug, Clone)]

@@ -144,7 +144,7 @@ pub(crate) struct Inner {
     icon_slot: Arc<Mutex<Vec<IconResult>>>,
     clipboard: Clipboard,
     wake: Wake,
-    destroyed: Cell<bool>,
+    lists_all: Cell<bool>,
 }
 
 struct ThemeIcons {
@@ -172,7 +172,7 @@ fn on_wayland() -> bool {
 
 /// `Xft.dpi` from the X resources: how every desktop tells X11 programs the
 /// scale. 96 when it is not set.
-fn parse_dpi(resources: &str) -> u32 {
+pub fn parse_dpi(resources: &str) -> u32 {
     resources
         .lines()
         .filter_map(|l| l.split_once(':'))
@@ -502,12 +502,11 @@ impl Inner {
             },
             wake,
             opts,
-            destroyed: Cell::new(false),
+            lists_all: Cell::new(false),
         }))
     }
 
     pub(crate) fn destroy(&self) {
-        self.destroyed.set(true);
         self.worker.borrow_mut().take();
         self.gfx.borrow_mut().take();
         // Closing the connection destroys the window; nobody else reads it.
@@ -525,6 +524,10 @@ impl Inner {
 
     pub(crate) fn clipboard(&self) -> Clipboard {
         self.clipboard.clone()
+    }
+
+    pub(crate) fn list_all(&self) {
+        self.lists_all.set(true);
     }
 
     pub(crate) fn set_appearance(&self, appearance: Appearance) {
@@ -597,7 +600,6 @@ impl Inner {
             st.size = size;
             let now = Instant::now();
             st.place_by = ask.then(|| now + PLACE_WAIT);
-            st.focus_by = Some(now + FOCUS_WAIT);
         }
         self.ensure_gfx();
         self.search();
@@ -794,7 +796,7 @@ impl Inner {
         let worker = self.worker.borrow();
         let Some(w) = worker.as_ref() else { return };
         let st = self.state.borrow();
-        if st.model.query().is_empty() {
+        if st.model.query().is_empty() && !self.lists_all.get() {
             w.cancel();
         } else {
             w.submit(st.model.generation(), st.model.query());
@@ -1083,9 +1085,14 @@ impl Inner {
                 }
             }
             Event::Expose(e) if e.count == 0 => self.paint(false),
-            Event::MapNotify(_) if !self.x.has_window_manager() => {
-                self.x.take_focus()?;
-                self.placed()?;
+            Event::MapNotify(_) => {
+                if self.x.has_window_manager() {
+                    let mut st = self.state.borrow_mut();
+                    st.focus_by = Some(Instant::now() + FOCUS_WAIT);
+                } else {
+                    self.x.take_focus()?;
+                    self.placed()?;
+                }
             }
             Event::FocusIn(e) if e.detail != NotifyDetail::POINTER => {
                 self.state.borrow_mut().focus_by = None;

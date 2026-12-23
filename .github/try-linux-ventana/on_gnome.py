@@ -52,6 +52,22 @@ g.keys("space", hold=("ctrl", "alt")); until(is_lince, 4)
 g.keys("p", "r", "o", "b", "a", "d"); time.sleep(0.6); g.shot("3-app"); g.keys("enter")
 check("Enter opens the app", until(lambda: os.path.exists(f"{home}/opened"), 4))
 check("the focus goes back", until(is_other, 3), focus())
+
+# Screen search: a list, since labels cannot be put over a Wayland window.
+marks = open(f"{OUT}/demo.log", "w+")
+def clicked(): return [x.strip() for x in open(marks.name) if x.startswith("CLICKED")]
+for kit in ["3", "4"]:
+    demo = subprocess.Popen(["/usr/bin/python3", os.path.dirname(os.path.abspath(__file__)) + "/demo_window.py", kit],
+                            env={**g.x11_env(), "GDK_BACKEND": "wayland"}, stdout=marks, stderr=marks)
+    if not check(f"GTK {kit}: the demo window opens", until(lambda: focus()[0] == "Demo", 10), focus()): continue
+    time.sleep(1.5); g.keys("m", hold=("ctrl",))
+    if check(f"GTK {kit}: the shortcut lists its buttons", until(is_lince, 6), focus()):
+        time.sleep(0.5); g.shot(f"4-list-gtk{kit}")
+        g.keys("d", "o", "s"); time.sleep(0.5); g.keys("enter")
+        n = int(kit) - 2
+        check(f"GTK {kit}: Enter clicks the one chosen", until(lambda: len(clicked()) == n and "Dos" in clicked()[-1], 4), clicked())
+    demo.kill(); time.sleep(0.5)
+
 time.sleep(4)
 l.memory("at rest, after use")
 l.end()

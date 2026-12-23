@@ -36,6 +36,8 @@ features = [
 ]
 
 [target.'cfg(target_os = "linux")'.dependencies]
+lince-ui.workspace = true
+serde.workspace = true
 x11rb = { workspace = true, features = ["shape", "xtest"] }
 zbus.workspace = true
 

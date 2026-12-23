@@ -3,6 +3,7 @@
 pub mod autostart;
 mod bus;
 mod instance;
+mod list;
 mod shortcuts;
 mod signals;
 mod tray;
@@ -16,13 +17,14 @@ use std::time::{Duration, Instant};
 
 use lince_core::config::Hotkey;
 use lince_core::{Action, Activation, Config};
-use lince_screen::ScreenSearch;
+use lince_screen::{Item as Element, ScreenSearch};
 use lince_ui::{Appearance, Clipboard, Launcher, Wake};
 use parking_lot::Mutex;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 use self::bus::Bus;
 use self::instance::{Instance, Server};
+use self::list::ListHost;
 use self::shortcuts::{Binding, Way};
 use self::tray::Item;
 use self::x11keys::X11Keys;
@@ -63,6 +65,10 @@ enum Message {
     Bus(bus::Event),
     /// The desktop's settings do not take our shortcuts.
     NoShortcuts,
+    /// Screen search found these, to choose from in a list.
+    Elements(Vec<Element>),
+    /// The user chose this one.
+    Picked(usize),
 }
 
 /// Run lince, or hand `remote` to the one already running. Returns the
@@ -107,6 +113,8 @@ struct App {
     /// Where copied paths go; follows the launcher.
     clipboard: Arc<Mutex<Option<Clipboard>>>,
     screen: Option<ScreenSearch>,
+    /// Open while choosing from the elements of a window.
+    list: Option<Launcher>,
     appearance: Appearance,
     apps_loaded: bool,
     index_tip: Option<String>,
@@ -128,13 +136,18 @@ impl App {
             let post = post.clone();
             Engine::start(move |e| post(Message::Engine(e)))
         };
+        let post_elements = post.clone();
         let bus = Bus::start(engine.i18n.clone(), autostart::is_installed(), move |e| {
             post(Message::Bus(e));
         });
         let clipboard: Arc<Mutex<Option<Clipboard>>> = Arc::default();
         connect_launch(&engine, clipboard.clone());
         let screen = match ScreenSearch::new(engine.screen_options()) {
-            Ok(s) => Some(s),
+            Ok(s) => {
+                let post = post_elements;
+                s.set_lister(move |items| post(Message::Elements(items)));
+                Some(s)
+            }
             Err(e) => {
                 eprintln!("lince: {e}");
                 None
@@ -154,6 +167,7 @@ impl App {
             launcher: None,
             clipboard,
             screen,
+            list: None,
             appearance: Appearance::default(),
             apps_loaded: false,
             index_tip: None,
@@ -280,6 +294,7 @@ impl App {
             if let Some(screen) = &self.screen {
                 next = [next, screen.dispatch()].into_iter().flatten().min();
             }
+            next = [next, self.dispatch_list()].into_iter().flatten().min();
             if self.tray_check.is_some_and(|t| t <= now) {
                 self.tray_check = None;
                 self.explain_tray();
@@ -326,6 +341,39 @@ impl App {
         }
     }
 
+    /// The list goes away as soon as it is closed.
+    fn dispatch_list(&mut self) -> Option<Instant> {
+        let list = self.list.as_ref()?;
+        match list.dispatch() {
+            Ok(next) if list.is_visible() => return next,
+            Ok(_) => {}
+            Err(e) => eprintln!("lince: {e}"),
+        }
+        self.list = None;
+        None
+    }
+
+    fn show_list(&mut self, items: Vec<Element>) {
+        if items.is_empty() {
+            if let Some(bus) = &self.bus {
+                bus.notify(self.engine.i18n.t("screen.no_elements"), Severity::Info);
+            }
+            return;
+        }
+        let config = &self.engine.config.launcher;
+        let options = list::options(&self.engine.i18n, config.max_results, config.width);
+        let host = ListHost::new(items, self.sender.clone(), self.wake.clone());
+        match Launcher::new(Arc::new(host), options) {
+            Ok(l) => {
+                l.set_appearance(self.appearance.clone());
+                l.list_all();
+                l.show();
+                self.list = Some(l);
+            }
+            Err(e) => eprintln!("lince: {e}"),
+        }
+    }
+
     /// Sleep until something happens or `until` comes.
     fn wait(&self, until: Option<Instant>) {
         let timeout = until.map(|t| {
@@ -337,7 +385,7 @@ impl App {
         });
         let mut fds = vec![self.wake.as_fd(), self.server.as_fd()];
         fds.extend(self.keys.as_ref().map(AsFd::as_fd));
-        if let Some(l) = &self.launcher {
+        for l in self.launcher.iter().chain(&self.list) {
             fds.extend(l.fds());
         }
         if let Some(s) = &self.screen {
@@ -368,6 +416,9 @@ impl App {
                 _ => self.show_launcher(),
             },
             Remote::Screen => {
+                if self.list.take().is_some() {
+                    return;
+                }
                 if let Some(l) = &self.launcher {
                     l.hide();
                 }
@@ -413,6 +464,12 @@ impl App {
             Message::Bus(bus::Event::TrayClicked) => self.request(Remote::Toggle),
             Message::Bus(bus::Event::Shortcut(remote)) => self.request(remote),
             Message::Bus(bus::Event::Menu(item)) => self.on_menu(item),
+            Message::Elements(items) => self.show_list(items),
+            Message::Picked(index) => {
+                if let Some(screen) = &self.screen {
+                    screen.pick(index);
+                }
+            }
             Message::Bus(bus::Event::NoShortcuts) | Message::NoShortcuts => self.no_shortcuts(),
         }
     }
@@ -453,9 +510,13 @@ impl App {
             Some(Some((text, true))) => Shortcut::Taken(text),
             _ => Shortcut::Off,
         };
-        self.engine
-            .host
-            .set_tips(welcome::tips(&self.engine.i18n, state(0), state(1)));
+        let mut tips = welcome::tips(&self.engine.i18n, state(0), state(1));
+        if self.way != Way::X11
+            && let (Some(tip), true) = (tips.get_mut(1), matches!(state(1), Shortcut::Works(_)))
+        {
+            tip.text = self.t("linux.tip_list");
+        }
+        self.engine.host.set_tips(tips);
     }
 
     fn on_menu(&mut self, item: Item) {

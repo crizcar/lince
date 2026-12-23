@@ -94,11 +94,25 @@ enum Font {
     /// Shortened in the middle, so both ends of a path can be read.
     Path,
     Small,
+    /// Letters on the screen search labels.
+    Label,
+    /// Messages of screen search.
+    Pill,
 }
 
 impl Font {
+    fn weight(self) -> Weight {
+        match self {
+            Font::Label => Weight::BOLD,
+            Font::Pill => Weight::SEMIBOLD,
+            _ => Weight::NORMAL,
+        }
+    }
+
     fn size(self) -> f32 {
         match self {
+            Font::Label => 13.0,
+            Font::Pill => 14.0,
             Font::Search => m::SEARCH_FONT,
             Font::Title => m::TITLE_FONT,
             Font::Path | Font::Small => m::SUB_FONT,
@@ -203,9 +217,10 @@ impl Gfx {
             });
             b.set_size(Some(w), None);
         }
-        let plain = Attrs::new().family(Family::Name(&self.family));
-        // `metadata` tells the painter which letters matched.
-        let bold = plain.clone().weight(Weight::SEMIBOLD).metadata(1);
+        let plain = Attrs::new()
+            .family(Family::Name(&self.family))
+            .weight(font.weight());
+        let bold = plain.clone().weight(Weight::SEMIBOLD);
         let spans = split_marks(text, marks)
             .into_iter()
             .map(|(s, on)| (s, if on { bold.clone() } else { plain.clone() }));
@@ -257,7 +272,7 @@ impl Gfx {
         (top, bottom): (f32, f32),
         clip: (i32, i32, i32, i32),
         color: Rgba,
-        mark: Rgba,
+        (mark, marks): (Rgba, &[std::ops::Range<usize>]),
     ) {
         let y = (top + (bottom - top - b.metrics().line_height) / 2.0).round();
         let (w, h) = (self.pix.width() as i32, self.pix.height() as i32);
@@ -265,7 +280,8 @@ impl Gfx {
         for run in b.layout_runs() {
             for g in run.glyphs {
                 let p = g.physical((x, y + run.line_y.round()), 1.0);
-                let color = if g.metadata == 1 { mark } else { color };
+                let marked = marks.iter().any(|r| r.contains(&g.start));
+                let color = if marked { mark } else { color };
                 if let Some(image) = self.glyphs.get_image(&mut self.fonts, p.cache_key) {
                     blend(self.pix.data_mut(), w, clip, image, (p.x, p.y), color);
                 }
@@ -302,7 +318,7 @@ impl Gfx {
             (r * k).ceil() as i32,
             (b * k).ceil() as i32,
         );
-        self.paint_text(&entry.1, x, (t * k, b * k), clip, color, mark);
+        self.paint_text(&entry.1, x, (t * k, b * k), clip, color, (mark, marks));
         self.keep(entry);
     }
 
@@ -536,7 +552,7 @@ impl Gfx {
                 (0.0, m::SEARCH_H * k),
                 clip,
                 p.text,
-                p.text,
+                (p.text, &[]),
             );
         }
         if caret_on {
@@ -657,6 +673,79 @@ impl Gfx {
             let at = (left, t, right, t + m::STATUS_H);
             self.text(s, Font::Small, at, false, p.dim, p.dim, &[]);
         }
+    }
+}
+
+/// Draws the labels and messages of screen search, which has no other use for
+/// fonts. Positions and sizes are in pixels.
+pub struct Painter(Gfx);
+
+/// What a piece of text in a [`Painter`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ink {
+    Label,
+    Message,
+}
+
+impl Ink {
+    fn font(self) -> Font {
+        match self {
+            Ink::Label => Font::Label,
+            Ink::Message => Font::Pill,
+        }
+    }
+}
+
+impl Painter {
+    /// `None` without memory for it.
+    pub fn new(dpi: u32) -> Option<Painter> {
+        Gfx::new(&FontList::load(), None, "en-US", dpi).map(Painter)
+    }
+
+    /// Width and height of a text.
+    pub fn measure(&mut self, text: &str, ink: Ink) -> (i32, i32) {
+        let b = self.0.shape(text, ink.font(), None, &[]);
+        (text_width(&b).ceil() as i32, b.metrics().line_height as i32)
+    }
+
+    /// Start an empty picture.
+    pub fn clear(&mut self, width: u32, height: u32) -> bool {
+        match Pixmap::new(width.max(1), height.max(1)) {
+            Some(p) => {
+                self.0.pix = p;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// A box with a one pixel edge.
+    pub fn boxed(
+        &mut self,
+        (x, y, w, h): (i32, i32, i32, i32),
+        radius: f32,
+        fill: Rgba,
+        edge: Rgba,
+    ) {
+        let k = self.0.scale();
+        let at = |v: i32| v as f32 / k;
+        let r = (at(x), at(y), at(x + w), at(y + h));
+        self.0.fill(r, radius / k, fill);
+        self.0.outline(r, radius / k, edge);
+    }
+
+    /// Text with its left edge at `x` in the middle of a row.
+    pub fn text(&mut self, text: &str, ink: Ink, x: i32, (top, height): (i32, i32), color: Rgba) {
+        let b = self.0.shape(text, ink.font(), None, &[]);
+        let clip = (0, 0, i32::MAX, i32::MAX);
+        let row = (top as f32, (top + height) as f32);
+        self.0
+            .paint_text(&b, x as f32, row, clip, color, (color, &[]));
+    }
+
+    /// BGRA, premultiplied.
+    pub fn pixels(&self) -> &[u8] {
+        self.0.pixels()
     }
 }
 

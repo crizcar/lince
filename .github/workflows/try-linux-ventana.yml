@@ -44,7 +44,8 @@ jobs:
       - run: |
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends xvfb xdotool xclip xterm imagemagick x11-xserver-utils x11-xkb-utils \
-            dbus-daemon python3-gi libglib2.0-bin fonts-noto-core fonts-dejavu-core adwaita-icon-theme ${{ matrix.wm }}
+            dbus-daemon python3-gi libglib2.0-bin fonts-noto-core fonts-dejavu-core adwaita-icon-theme \
+            at-spi2-core gir1.2-gtk-3.0 libatk-adaptor ${{ matrix.wm }}
       - run: |
           chmod +x bin/lince; mkdir -p out
           LINCE=bin/lince OUT=out timeout 180 xvfb-run -a -s "-screen 0 1600x900x24" dbus-run-session -- /usr/bin/python3 -u $T/x11.py ${{ matrix.wm }}
@@ -67,7 +68,8 @@ jobs:
       - run: |
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends gnome-shell gnome-settings-daemon xwayland \
-            dbus-daemon python3-gi gnome-text-editor libgl1-mesa-dri fonts-noto-core fonts-dejavu-core xdg-desktop-portal-gnome
+            dbus-daemon python3-gi gnome-text-editor libgl1-mesa-dri fonts-noto-core fonts-dejavu-core xdg-desktop-portal-gnome \
+            at-spi2-core gir1.2-gtk-3.0 gir1.2-gtk-4.0
       - run: |
           chmod +x bin/lince
           LINCE=bin/lince OUT=$PWD/out bash $T/gnome-session.sh /usr/bin/python3 -u $T/on_gnome.py
