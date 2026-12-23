@@ -25,20 +25,20 @@ jobs:
       - name: Live tests
         run: bash packaging/macos/live.sh
       - name: Package
-        if: always()
+        if: ${{ !cancelled() }}
         run: bash packaging/macos/build.sh
       - name: Install
-        if: always()
+        if: ${{ !cancelled() }}
         run: bash packaging/macos/test.sh dist 2>&1 | tee install.log; exit ${PIPESTATUS[0]}
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: package
           path: |
             dist/*.tar.gz
             dist/*.dmg
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: logs-apple
           path: |
@@ -47,7 +47,7 @@ jobs:
 
   intel:
     needs: apple
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
@@ -63,14 +63,14 @@ jobs:
           defaults write -g AppleLanguages '("es-CL")'
           bash packaging/macos/test.sh dist 2>&1 | tee install.log; exit ${PIPESTATUS[0]}
       - run: rustup show active-toolchain || rustup toolchain install
-        if: always()
+        if: ${{ !cancelled() }}
       - uses: Swatinem/rust-cache@v2
-        if: always()
+        if: ${{ !cancelled() }}
       - name: Live tests
-        if: always()
+        if: ${{ !cancelled() }}
         run: bash packaging/macos/live.sh
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: logs-intel
           path: |
