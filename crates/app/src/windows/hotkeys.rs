@@ -11,6 +11,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 /// `WM_HOTKEY` ids.
 pub const ID_LAUNCHER: i32 = 1;
 pub const ID_SCREEN: i32 = 2;
+/// Registered for a moment by [`is_free`].
+const ID_PROBE: i32 = 3;
 
 /// A hotkey ready for `RegisterHotKey`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,6 +128,15 @@ pub fn unregister(hwnd: HWND, id: i32) {
     if let Err(e) = unsafe { UnregisterHotKey(Some(hwnd), id) } {
         eprintln!("lince: UnregisterHotKey({id}) failed: {e}");
     }
+}
+
+/// Can `binding` be registered right now? No if any program has it, lince too.
+pub fn is_free(hwnd: HWND, binding: Binding) -> bool {
+    let free = register(hwnd, ID_PROBE, binding).is_ok();
+    if free {
+        unregister(hwnd, ID_PROBE);
+    }
+    free
 }
 
 #[cfg(test)]
