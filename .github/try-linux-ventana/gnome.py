@@ -22,7 +22,11 @@ class Gnome:
         else:
             sys.exit("GNOME Shell did not start")
         # The overview is open at login; real sessions close it at once.
-        self.eval("Main.overview.hide()")
+        for _ in range(40):
+            if self.eval("Main.layoutManager._startingUp || Main.overview.visible") == "false":
+                break
+            self.eval("Main.overview.hide()")
+            time.sleep(0.5)
         time.sleep(1)
         self.rd = None
 

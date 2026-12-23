@@ -9,7 +9,7 @@ time.sleep(6)
 print("focus with a Wayland window:", g.focus())
 home = g.focus().split("|")[0]
 g.shot("probe-0")
-for mode, kind in [("managed", "UTILITY"), ("managed", "DIALOG"), ("managed", "NORMAL"), ("override", "UTILITY")]:
+for mode, kind in [("managed", "UTILITY"), ("override", "UTILITY")]:
     print(f"\n== {mode} {kind}", flush=True)
     log = open(f"{OUT}/probe-{mode}-{kind}.log", "w+")
     p = subprocess.Popen([sys.executable, os.path.dirname(os.path.abspath(__file__)) + "/probe_window.py", mode, kind], stdin=subprocess.PIPE,
@@ -30,9 +30,13 @@ for mode, kind in [("managed", "UTILITY"), ("managed", "DIALOG"), ("managed", "N
 
 # Through a custom shortcut, like `lince --toggle`: is there an activation token?
 print("\n== custom shortcut")
+fifo = os.path.abspath(f"{OUT}/fifo"); os.mkfifo(fifo)
+hold = os.open(fifo, os.O_RDWR)
+log = open(f"{OUT}/probe-shortcut.log", "w+")
+probe = subprocess.Popen([sys.executable, os.path.dirname(os.path.abspath(__file__)) + "/probe_window.py", "managed"], stdin=open(fifo), stdout=log, stderr=subprocess.STDOUT, text=True, env=env)
 script = os.path.abspath(f"{OUT}/hook.sh")
 with open(script, "w") as f:
-    f.write(f"#!/bin/sh\nenv | grep -E 'STARTUP|ACTIVATION|DISPLAY|XDG_' > {os.path.abspath(OUT)}/hook.env\n")
+    f.write(f"#!/bin/sh\nenv | grep -E 'STARTUP|ACTIVATION|DISPLAY|XDG_' > {os.path.abspath(OUT)}/hook.env\necho show > {fifo}\n")
 os.chmod(script, 0o755)
 base = "org.gnome.settings-daemon.plugins.media-keys"
 path = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/lince0/"
@@ -44,6 +48,9 @@ gsd = subprocess.Popen(["/usr/libexec/gsd-media-keys"], env=env)
 time.sleep(4)
 g.keys("space", hold=("ctrl", "alt"))
 time.sleep(1)
+print("  focus after the shortcut:", g.focus())
+g.keys("h", "i"); g.shot("probe-shortcut"); g.activate(home); time.sleep(0.3)
+log.seek(0); print("  " + log.read().replace("\n", "\n  ")); probe.kill(); os.remove(fifo)
 p = f"{OUT}/hook.env"
 print("  shortcut ran:", os.path.exists(p), "\n", open(p).read() if os.path.exists(p) else "")
 gsd.kill(); other.kill()
