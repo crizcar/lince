@@ -49,6 +49,8 @@ enum Cli {
     Help,
     InstallAutostart,
     UninstallAutostart,
+    /// Used by the uninstaller.
+    DeleteUserData,
     Unknown(String),
 }
 
@@ -63,6 +65,7 @@ fn parse_cli(mut args: impl Iterator<Item = String>) -> Cli {
         "--help" | "-h" | "/?" => Cli::Help,
         "--install-autostart" => Cli::InstallAutostart,
         "--uninstall-autostart" => Cli::UninstallAutostart,
+        "--delete-user-data" => Cli::DeleteUserData,
         _ => Cli::Unknown(first),
     }
 }
@@ -75,6 +78,7 @@ Usage: lince [OPTION]
   --screen               label the active window (starts lince if needed)
   --install-autostart    start lince when you log in
   --uninstall-autostart  do not start lince when you log in
+  --delete-user-data     delete settings, history and caches (exit lince first)
   --version              print the version
   --help                 print this help";
 
@@ -125,6 +129,12 @@ fn run_cli(cmd: Cli) -> i32 {
             uninstall_autostart(),
             "lince will no longer start automatically.",
         ),
+        Cli::DeleteUserData => report(
+            config_io::delete_user_data(&config_io::Paths::resolve())
+                .map(|()| String::new())
+                .map_err(|e| format!("could not delete the settings and history: {e}")),
+            "lince settings, history and caches deleted.",
+        ),
         Cli::Unknown(arg) => {
             eprintln!("lince: unknown option '{arg}'\n\n{USAGE}");
             2
@@ -164,6 +174,7 @@ mod tests {
         assert_eq!(cli(&["--version"]), Cli::Version);
         assert_eq!(cli(&["--install-autostart"]), Cli::InstallAutostart);
         assert_eq!(cli(&["--uninstall-autostart"]), Cli::UninstallAutostart);
+        assert_eq!(cli(&["--delete-user-data"]), Cli::DeleteUserData);
         assert_eq!(cli(&["--help"]), Cli::Help);
         assert_eq!(cli(&["--nope"]), Cli::Unknown("--nope".into()));
     }

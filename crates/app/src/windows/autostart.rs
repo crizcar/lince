@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use lince_core::I18n;
+use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Security::{EqualSid, GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
     CoUninitialize,
@@ -19,7 +21,11 @@ use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::System::TaskScheduler::{
     ITaskFolder, ITaskService, TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN, TaskScheduler,
 };
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+};
 use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
 use windows::core::BSTR;
 
 const TASK_NAME: &str = "lince";
@@ -247,9 +253,70 @@ fn current_user() -> Option<String> {
     })
 }
 
+/// `TOKEN_USER` of a process, in a buffer aligned for it.
+fn token_user(process: HANDLE) -> Option<Vec<u64>> {
+    let mut token = HANDLE::default();
+    // SAFETY: valid process handle and out-pointer; the token is closed below.
+    unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) }.ok()?;
+    // TOKEN_USER plus the largest possible SID (68 bytes) fits easily.
+    let mut buf = vec![0u64; 32];
+    let mut len = 0u32;
+    // SAFETY: the buffer is writable for the size we pass, and `token` was
+    // opened above and is closed exactly once.
+    let ok = unsafe {
+        let ok = GetTokenInformation(
+            token,
+            TokenUser,
+            Some(buf.as_mut_ptr().cast()),
+            (buf.len() * size_of::<u64>()) as u32,
+            &mut len,
+        );
+        let _ = CloseHandle(token);
+        ok
+    };
+    ok.is_ok().then_some(buf)
+}
+
+/// Whether the desktop belongs to someone else than the account we run as.
+/// Happens when a standard user types an administrator's password at the UAC
+/// prompt: the task would then belong to that administrator and never start
+/// for the person at the keyboard. `false` when it cannot be told.
+fn desktop_is_someone_elses() -> bool {
+    // SAFETY: plain queries with local out-pointers; the process handle is
+    // closed once.
+    let shell = unsafe {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(GetShellWindow(), Some(&mut pid));
+        if pid == 0 {
+            return false;
+        }
+        let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+            return false;
+        };
+        let user = token_user(process);
+        let _ = CloseHandle(process);
+        user
+    };
+    // SAFETY: the pseudo-handle needs no closing.
+    let own = token_user(unsafe { GetCurrentProcess() });
+    let (Some(shell), Some(own)) = (shell, own) else {
+        return false;
+    };
+    // SAFETY: both buffers hold a TOKEN_USER written by GetTokenInformation,
+    // are aligned for it, and outlive the SIDs that point into them.
+    unsafe {
+        let shell = &*shell.as_ptr().cast::<TOKEN_USER>();
+        let own = &*own.as_ptr().cast::<TOKEN_USER>();
+        EqualSid(shell.User.Sid, own.User.Sid).is_err()
+    }
+}
+
 pub fn install(i18n: &I18n) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     check_location(&exe, i18n)?;
+    if desktop_is_someone_elses() {
+        return Err(i18n.t("windows.autostart_other_user").to_string());
+    }
     let user = current_user().ok_or_else(|| i18n.t("autostart.unknown_user").to_string())?;
     register(&task_xml(&exe, &user))
         .map_err(|e| i18n.t_args("autostart.register_failed", &[("error", &e.to_string())]))?;
@@ -301,6 +368,13 @@ mod tests {
             schtasks_in(Path::new(r"C:\Windows\System32")),
             Path::new(r"C:\Windows\System32\schtasks.exe")
         );
+    }
+
+    #[test]
+    fn own_desktop_is_recognized() {
+        // SAFETY: the pseudo-handle needs no closing.
+        assert!(token_user(unsafe { GetCurrentProcess() }).is_some());
+        assert!(!desktop_is_someone_elses());
     }
 
     #[test]

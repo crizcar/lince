@@ -81,6 +81,9 @@ reveal = "cannot show \"{path}\" in Explorer: {error}"
 clipboard_busy = "the clipboard is busy (another program has it open)"
 clipboard = "cannot copy to the clipboard: {error}"
 
+[windows]
+autostart_other_user = "Not installed: your account is not an administrator, so Windows cannot start lince for you by itself. Open it from the Start menu."
+
 [linux]
 autostart = "Start when I log in"
 autostart_on = "lince will start when you log in."

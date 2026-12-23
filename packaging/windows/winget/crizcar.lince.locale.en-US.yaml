@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+PackageIdentifier: crizcar.lince
+PackageVersion: "@VERSION@"
+PackageLocale: en-US
+Publisher: crizcar
+PublisherUrl: https://github.com/crizcar
+PublisherSupportUrl: https://github.com/crizcar/lince/issues
+PackageName: lince
+PackageUrl: https://github.com/crizcar/lince
+License: GPL-3.0-only
+LicenseUrl: https://github.com/crizcar/lince/blob/main/LICENSE
+ShortDescription: A fast, low-memory app and file launcher.
+Description: Press Alt+Space and type to find any app, file or folder. Press Ctrl+M to click anything on screen from the keyboard. Private and light on memory.
+Tags:
+  - file-search
+  - launcher
+  - productivity
+  - search
+ReleaseNotesUrl: https://github.com/crizcar/lince/releases/tag/v@VERSION@
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0
