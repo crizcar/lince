@@ -54,6 +54,13 @@ impl Plan {
         self.remove.is_empty() && self.add.is_empty()
     }
 
+    /// Records of the folders to add.
+    #[cfg_attr(windows, allow(dead_code))]
+    pub fn new_folders(&self) -> Vec<u32> {
+        let folders = self.add.iter().filter(|a| a.3);
+        folders.map(|a| a.0 as u32).collect()
+    }
+
     /// Returns how many entries changed.
     pub fn apply(&self, ix: &mut VolumeIndex) -> u64 {
         let mut n = 0;
