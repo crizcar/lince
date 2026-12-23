@@ -1,0 +1,28 @@
+name: try-mac-datos
+
+on:
+  push:
+    branches: ["v02/mac-datos"]
+
+permissions:
+  contents: read
+
+jobs:
+  gatekeeper:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Probe
+        run: bash packaging/macos/probe.sh 2>&1 | tee probe.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-${{ matrix.os }}
+          path: |
+            probe.log
+            *.png
