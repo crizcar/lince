@@ -8,21 +8,71 @@ permissions:
   contents: read
 
 jobs:
-  gatekeeper:
+  live:
     strategy:
       fail-fast: false
       matrix:
         os: [macos-26, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
-      - name: Probe
-        run: bash packaging/macos/probe.sh 2>&1 | tee probe.log
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --release --no-run -p lince-source-files -p lince-source-apps -p lince-ui
+      - name: Tests
+        if: always()
+        run: cargo test --release -p lince-source-files -p lince-source-apps -p lince-ui -- --nocapture --test-threads=1 2>&1 | tee tests.log; exit ${PIPESTATUS[0]}
+      - name: Opening, showing and copying
+        if: always()
+        run: |
+          cargo test --release -p lince-source-apps -- --ignored --nocapture opens_ 2>&1 | tee open.log; r=${PIPESTATUS[0]}
+          sleep 5; screencapture -x open.png; exit $r
+      - name: Memory
+        if: always()
+        run: |
+          cargo test --release -p lince-ui -- --ignored --nocapture memory 2>&1 | tee memory.log
+          cargo test --release -p lince-source-files -- --ignored --nocapture many_files 2>&1 | tee -a memory.log
+      - name: App names in Spanish
+        if: always()
+        run: |
+          defaults write -g AppleLanguages '("es-CL")'
+          cargo test --release -p lince-source-apps -- --nocapture lists_the_apps 2>&1 | tee spanish.log
+          grep "Calculadora | /System/Applications/Calculator.app" spanish.log
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: probe-${{ matrix.os }}
+          name: live-${{ matrix.os }}
           path: |
-            probe.log
+            *.log
             *.png
+
+  package:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: bash packaging/macos/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: |
+            dist/*.tar.gz
+            dist/*.dmg
+  install:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: package
+          path: dist
+      - run: bash packaging/macos/test.sh dist
