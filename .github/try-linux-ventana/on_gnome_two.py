@@ -13,6 +13,7 @@ print("monitors", g.eval("JSON.stringify(Main.layoutManager.monitors.map(m=>[m.x
 l = Lince(env); until(lambda: g.focus().startswith("lince|"), 5); l.remote("--toggle"); time.sleep(0.5)
 for side, dx in [("left", -5000.0), ("right", 5000.0), ("left", -5000.0), ("right", 5000.0)]:
     move(dx, 0.0); move(-300.0 if dx > 0 else 300.0, 0.0)
+    print("pointer", g.eval("global.get_pointer().join()"))
     l.remote("--toggle")
     until(lambda: g.focus().startswith("lince|"), 3); time.sleep(0.5)
     x = int((g.focus().split("|") + ["0"] * 6)[2])

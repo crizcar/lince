@@ -100,6 +100,33 @@ jobs:
         uses: actions/upload-artifact@v7
         with: { name: sway, path: out }
 
+  # Is the shortcut there in every new session?
+  gnome-shortcut:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with: { name: lince, path: bin }
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends gnome-shell gnome-settings-daemon xwayland \
+            dbus-daemon python3-gi gnome-text-editor libgl1-mesa-dri fonts-noto-core
+      - run: |
+          chmod +x bin/lince; bad=0
+          for i in 1 2 3 4 5 6 7 8; do
+            LINCE=bin/lince OUT=$PWD/out/$i LIMIT=60 bash $T/gnome-session.sh /usr/bin/python3 -u $T/on_gnome_shortcut.py 2>/dev/null || bad=$((bad+1))
+          done
+          echo "$bad of 8 sessions failed"; exit $bad
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "gnome-shortcut-${{ matrix.os }}", path: out }
+
   kde:
     needs: build
     runs-on: ubuntu-26.04

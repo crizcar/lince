@@ -326,13 +326,27 @@ async fn active_window(conn: &Connection, pid: Option<u32>) -> Result<Option<Obj
     // The one that owns the active window first.
     apps.sort_by_key(|(_, p)| pid.is_none() || *p != pid);
     let windows = all(apps.iter().map(|(app, _)| children(conn, app)).collect()).await;
-    let windows: Vec<Object> = windows.into_iter().flatten().collect();
-    let states = all(windows.iter().map(|w| state_of(conn, w)).collect()).await;
-    Ok(windows
+    let windows: Vec<(Object, bool)> = windows
         .into_iter()
-        .zip(states)
-        .find(|(_, s)| s & state::ACTIVE != 0)
-        .map(|(w, _)| w))
+        .zip(&apps)
+        .flat_map(|(windows, (_, p))| {
+            let theirs = pid.is_some() && *p == pid;
+            windows.into_iter().map(move |w| (w, theirs))
+        })
+        .collect();
+    let states = all(windows.iter().map(|(w, _)| state_of(conn, w)).collect()).await;
+    let mut windows: Vec<_> = windows.into_iter().zip(states).collect();
+    let at = windows
+        .iter()
+        .position(|(_, s)| s & state::ACTIVE != 0)
+        // Pressing a shortcut takes the keyboard for a moment, and some
+        // programs then say that their window is not active.
+        .or_else(|| {
+            windows
+                .iter()
+                .position(|((_, theirs), s)| *theirs && s & state::SHOWING != 0)
+        });
+    Ok(at.map(|i| windows.swap_remove(i).0.0))
 }
 
 /// What can be clicked in the active window. `Ok(None)`: no program says it

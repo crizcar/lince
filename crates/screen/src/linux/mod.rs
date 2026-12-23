@@ -350,6 +350,9 @@ impl Inner {
             eprintln!("lince-screen: {e}");
             None
         });
+        if scan.is_none() {
+            eprintln!("lince-screen: no program says that its window is active");
+        }
         let scan = scan.unwrap_or(Scan {
             elements: Vec::new(),
             frame: Rect::default(),

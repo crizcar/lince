@@ -146,6 +146,8 @@ pub struct Frame<'a> {
     pub caret_on: bool,
     /// Draw rounded corners on a transparent ground (needs a compositor).
     pub rounded: bool,
+    /// The rows are not programs or files: no icons.
+    pub plain: bool,
     /// Only the search text and caret changed.
     pub strip_only: bool,
 }
@@ -224,7 +226,10 @@ impl Gfx {
         let spans = split_marks(text, marks)
             .into_iter()
             .map(|(s, on)| (s, if on { bold.clone() } else { plain.clone() }));
-        b.set_rich_text(spans, &plain, Shaping::Advanced, None);
+        // Defaults that no span has, so that each span is kept as its own: a
+        // word is otherwise shaped whole in the style of its first letter.
+        let unused = plain.clone().metadata(1);
+        b.set_rich_text(spans, &unused, Shaping::Advanced, None);
         b.shape_until_scroll(&mut self.fonts, false);
         b
     }
@@ -586,7 +591,7 @@ impl Gfx {
                 self.fill(back, m::ROW_RADIUS, p.hover);
             }
             let il = l + m::ROW_PAD_X;
-            if !self.icon(&icon_key(hit), il, mid - m::ICON / 2.0) {
+            if !f.plain && !self.icon(&icon_key(hit), il, mid - m::ICON / 2.0) {
                 let g = match hit.kind {
                     Kind::App => Glyph::App,
                     Kind::File => Glyph::File,
@@ -956,6 +961,20 @@ mod tests {
         assert_eq!(out[4..], [0; 8]);
     }
 
+    #[test]
+    #[allow(clippy::single_range_in_vec_init)]
+    fn marks_do_not_embolden_the_rest_of_the_word() {
+        let mut gfx = Gfx::new(&FontList::load(), None, "en-US", 96).unwrap();
+        let b = gfx.shape("Probador", Font::Title, None, &[0..6]);
+        let weights: Vec<_> = b
+            .layout_runs()
+            .flat_map(|r| r.glyphs.iter().map(|g| (g.start, g.font_weight.0)))
+            .collect();
+        for (start, weight) in weights {
+            assert_eq!(weight, if start < 6 { 600 } else { 400 }, "letter {start}");
+        }
+    }
+
     #[allow(clippy::single_range_in_vec_init)]
     fn model(rows: usize) -> Model {
         let mut md = Model::new(&opts());
@@ -1001,6 +1020,7 @@ mod tests {
                         palette: &palette,
                         caret_on: true,
                         rounded,
+                        plain: false,
                         strip_only,
                     }));
                     (gfx.size(), gfx.pixels().to_vec())

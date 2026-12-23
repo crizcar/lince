@@ -110,6 +110,8 @@ struct State {
     /// Waiting for the window manager to choose a monitor; nothing is drawn.
     place_by: Option<Instant>,
     position: (i32, i32),
+    /// The monitor it is on.
+    monitor: (i32, i32, i32, i32),
     size: (u32, u32),
     icon_session: u64,
     /// Text we own the clipboard with.
@@ -482,6 +484,7 @@ impl Inner {
                 focus_by: None,
                 place_by: None,
                 position: (0, 0),
+                monitor: (0, 0, 0, 0),
                 size: (0, 0),
                 icon_session: 0,
                 copied: String::new(),
@@ -594,9 +597,9 @@ impl Inner {
             st.icon_session += 1;
             st.visible = true;
             size = pixel_size(&st);
-            // Where it goes should not depend on how many results there are.
             position = place(*monitor, size.0 as i32, size.1 as i32);
             st.position = position;
+            st.monitor = *monitor;
             st.size = size;
             let now = Instant::now();
             st.place_by = ask.then(|| now + PLACE_WAIT);
@@ -716,6 +719,7 @@ impl Inner {
             palette: &st.palette,
             caret_on: st.caret_on,
             rounded: true,
+            plain: self.lists_all.get(),
             strip_only,
         });
         if ok {
@@ -729,7 +733,7 @@ impl Inner {
         }
     }
 
-    /// Resize to the content (the top edge stays) and draw.
+    /// Resize to the content and draw.
     fn relayout(&self) {
         let (size, changed, position) = {
             let mut st = self.state.borrow_mut();
@@ -739,12 +743,17 @@ impl Inner {
             let size = pixel_size(&st);
             let changed = st.size != size;
             st.size = size;
+            // Up while it would not fit, and back again.
+            st.position = place(st.monitor, size.0 as i32, size.1 as i32);
             (size, changed, st.place_by.is_none().then_some(st.position))
         };
         if changed {
             let resize = || -> Result<()> {
                 self.x.set_size_hints(position, size)?;
-                let aux = ConfigureWindowAux::new().width(size.0).height(size.1);
+                let mut aux = ConfigureWindowAux::new().width(size.0).height(size.1);
+                if let Some((x, y)) = position {
+                    aux = aux.x(x).y(y);
+                }
                 self.x.conn.configure_window(self.x.window, &aux)?;
                 self.shape(size)
             };
@@ -773,6 +782,7 @@ impl Inner {
                 .iter()
                 .find(|m| contains(m, middle))
                 .unwrap_or(&monitors[0]);
+            st.monitor = *monitor;
             st.position = place(*monitor, w, h);
             (st.position, st.size)
         };
@@ -1026,6 +1036,9 @@ impl Inner {
     }
 
     fn request_icons(&self) {
+        if self.lists_all.get() {
+            return;
+        }
         let size = self.icon_px();
         let st = self.state.borrow();
         let gfx = self.gfx.borrow();
