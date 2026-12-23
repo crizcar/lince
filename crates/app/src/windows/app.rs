@@ -638,6 +638,7 @@ impl App {
                 match Remote::from_code(wparam.0) {
                     Some(Remote::Toggle) => self.toggle_launcher(),
                     Some(Remote::Screen) => self.trigger_screen(),
+                    Some(Remote::Quit) => self.exit(),
                     _ => self.show_launcher(),
                 }
             }
@@ -740,6 +741,15 @@ impl App {
         }
         if let Some(l) = self.launcher.borrow().as_ref() {
             l.show();
+        }
+    }
+
+    fn exit(&self) {
+        // SAFETY: our own window; WM_DESTROY does the cleanup.
+        if let Err(e) = unsafe { DestroyWindow(self.hwnd) } {
+            eprintln!("lince: DestroyWindow failed: {e}");
+            // SAFETY: ends the message loop anyway.
+            unsafe { PostQuitMessage(0) };
         }
     }
 
@@ -875,14 +885,7 @@ impl App {
             Some(CMD_SETTINGS) => self.open_settings(),
             Some(CMD_HOTKEYS) => self.hotkeys_menu(),
             Some(CMD_AUTOSTART) => self.set_autostart(!autostart),
-            Some(CMD_EXIT) => {
-                // SAFETY: our own window; WM_DESTROY does the cleanup.
-                if let Err(e) = unsafe { DestroyWindow(self.hwnd) } {
-                    eprintln!("lince: DestroyWindow failed: {e}");
-                    // SAFETY: ends the message loop anyway.
-                    unsafe { PostQuitMessage(0) };
-                }
-            }
+            Some(CMD_EXIT) => self.exit(),
             _ => {}
         }
     }

@@ -35,6 +35,9 @@ mod platform;
 #[path = "macos/mod.rs"]
 mod platform;
 
+#[cfg(target_os = "linux")]
+pub use platform::{Appearance, Clipboard, Ink, Painter, Wake, parse_dpi};
+
 /// What the launcher needs from the app. Called from a worker thread
 /// (`search`) and from the UI thread (everything else).
 pub trait LauncherHost: Send + Sync + 'static {

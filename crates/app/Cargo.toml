@@ -41,6 +41,10 @@ features = [
 ]
 
 [target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, features = ["process"] }
+serde.workspace = true
+x11rb.workspace = true
+zbus.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2.workspace = true

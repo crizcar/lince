@@ -29,11 +29,14 @@ pub enum Remote {
     Toggle = 1,
     /// Screen search on the active window.
     Screen = 2,
+    /// Exit. The only way without a tray icon, which some Linux desktops do
+    /// not show.
+    Quit = 3,
 }
 
 impl Remote {
     pub fn from_code(code: usize) -> Option<Remote> {
-        [Remote::Show, Remote::Toggle, Remote::Screen]
+        [Remote::Show, Remote::Toggle, Remote::Screen, Remote::Quit]
             .into_iter()
             .find(|r| *r as usize == code)
     }
@@ -61,6 +64,7 @@ fn parse_cli(mut args: impl Iterator<Item = String>) -> Cli {
     match first.as_str() {
         "--toggle" => Cli::Remote(Remote::Toggle),
         "--screen" => Cli::Remote(Remote::Screen),
+        "--quit" => Cli::Remote(Remote::Quit),
         "--version" | "-V" => Cli::Version,
         "--help" | "-h" | "/?" => Cli::Help,
         "--install-autostart" => Cli::InstallAutostart,
@@ -76,6 +80,7 @@ Usage: lince [OPTION]
   (no option)            start lince in the notification area
   --toggle               show or hide the launcher (starts lince if needed)
   --screen               label the active window (starts lince if needed)
+  --quit                 close the running lince
   --install-autostart    start lince when you log in
   --uninstall-autostart  do not start lince when you log in
   --delete-user-data     delete settings, history and caches (exit lince first)
@@ -126,7 +131,7 @@ fn run_cli(cmd: Cli) -> i32 {
             "lince will start automatically at logon.",
         ),
         Cli::UninstallAutostart => report(
-            platform::autostart::uninstall(),
+            uninstall_autostart(),
             "lince will no longer start automatically.",
         ),
         Cli::DeleteUserData => report(
@@ -140,6 +145,13 @@ fn run_cli(cmd: Cli) -> i32 {
             2
         }
     }
+}
+
+fn uninstall_autostart() -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    return platform::autostart::uninstall_all();
+    #[cfg(not(target_os = "linux"))]
+    platform::autostart::uninstall()
 }
 
 fn main() {
@@ -164,6 +176,7 @@ mod tests {
         assert_eq!(cli(&[]), Cli::Run);
         assert_eq!(cli(&["--toggle"]), Cli::Remote(Remote::Toggle));
         assert_eq!(cli(&["--screen"]), Cli::Remote(Remote::Screen));
+        assert_eq!(cli(&["--quit"]), Cli::Remote(Remote::Quit));
         assert_eq!(cli(&["--version"]), Cli::Version);
         assert_eq!(cli(&["--install-autostart"]), Cli::InstallAutostart);
         assert_eq!(cli(&["--uninstall-autostart"]), Cli::UninstallAutostart);
@@ -174,7 +187,7 @@ mod tests {
 
     #[test]
     fn remote_codes_round_trip() {
-        for r in [Remote::Show, Remote::Toggle, Remote::Screen] {
+        for r in [Remote::Show, Remote::Toggle, Remote::Screen, Remote::Quit] {
             assert_eq!(Remote::from_code(r as usize), Some(r));
         }
         assert_eq!(Remote::from_code(9), None);

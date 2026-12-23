@@ -36,6 +36,10 @@ features = [
 ]
 
 [target.'cfg(target_os = "linux")'.dependencies]
+lince-ui.workspace = true
+serde.workspace = true
+x11rb = { workspace = true, features = ["shape", "xtest"] }
+zbus.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2.workspace = true

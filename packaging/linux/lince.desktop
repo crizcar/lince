@@ -12,3 +12,9 @@ Icon=lince
 Terminal=false
 StartupNotify=false
 Categories=Utility;
+Actions=quit;
+
+[Desktop Action quit]
+Name=Close lince
+Name[es]=Cerrar lince
+Exec=lince --quit
