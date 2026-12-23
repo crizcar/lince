@@ -7,7 +7,29 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: try-mac-datos
+  cancel-in-progress: true
+
 jobs:
+  gatekeeper:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash packaging/macos/probe.sh 2>&1 | tee probe.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-${{ matrix.os }}
+          path: |
+            probe.log
+            *.png
+
   live:
     strategy:
       fail-fast: false

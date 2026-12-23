@@ -25,19 +25,19 @@ P
 codesign --force -s - Probe.app; codesign -dvvv Probe.app; codesign --verify --strict Probe.app; echo "verify $?"
 tar czf p.tar.gz Probe.app
 mkdir d; cp -R Probe.app d/; hdiutil create -quiet -volname Probe -srcfolder d -format UDZO p.dmg
-python3 -m http.server 8123 >/dev/null 2>&1 & S=$!; sleep 2
 try() { # name app
   rm -f ~/ran-probe
   echo "=== $1"; xattr -lr "$2"
   spctl -a -vv -t exec "$2"
-  open "$2"; echo "open exit $?"; sleep 8
+  open "$2" & O=$!; sleep 8; kill $O 2>/dev/null && echo "open was still waiting"
   if [ -f ~/ran-probe ]; then echo "RESULT $1: RAN from $(cat ~/ran-probe)"; else echo "RESULT $1: BLOCKED"; fi
   screencapture -x "$OUT/$1.png"
   pkill -x probe; pkill -x CoreServicesUIAgent; sleep 2
 }
-mkdir c1; curl -fsSL http://localhost:8123/p.tar.gz | tar xz -C c1; mkdir -p ~/Applications
+mkdir c1; curl -fsSL file://$W/p.tar.gz | tar xz -C c1; mkdir -p ~/Applications
 cp -R c1/Probe.app ~/Applications/; try curl-tar ~/Applications/Probe.app; rm -rf ~/Applications/Probe.app
-curl -fsSLO --output-dir c1 http://localhost:8123/p.dmg; xattr -l c1/p.dmg
+curl -fsSLO --output-dir c1 file://$W/p.dmg; xattr -l c1/p.dmg
+curl -fsSL -o c1/web https://raw.githubusercontent.com/crizcar/lince/main/LICENSE; echo "real download:"; xattr -l c1/web
 Q="0083;$(printf %x $(date +%s));Safari;$(uuidgen)"
 cp p.dmg q.dmg; xattr -w com.apple.quarantine "$Q" q.dmg; xattr -l q.dmg
 spctl -a -vv -t open --context context:primary-signature q.dmg
@@ -50,4 +50,4 @@ hdiutil detach /Volumes/Probe
 echo "=== apps layout"
 ls -laO /Applications /Applications/Utilities /System/Library/CoreServices/Finder.app | head -80
 ls /System/Applications /System/Applications/Utilities
-kill $S; exit 0
+exit 0
