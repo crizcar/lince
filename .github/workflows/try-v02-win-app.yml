@@ -35,6 +35,8 @@ jobs:
       matrix:
         include:
           - { name: usage, script: "win-usage.ps1" }
+          - { name: usage-plain, script: "win-usage.ps1 -PlainDesktop" }
+          - { name: first-run, script: "win-first.ps1" }
           - { name: chrome, script: "win-browser.ps1 -Browser chrome" }
           - { name: msedge, script: "win-browser.ps1 -Browser msedge" }
     name: ${{ matrix.name }}

@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use lince_core::{Activation, Cancel, Hit, I18n, Query, SourceRegistry, UsageStore};
 use lince_source_files::{FileSource, IndexState};
+use lince_ui::Tip;
 use parking_lot::{Mutex, RwLock};
 
 use crate::notify::{Notifier, Severity};
@@ -24,6 +25,8 @@ pub struct Host {
     pub index_failed: Arc<AtomicBool>,
     pub i18n: Arc<I18n>,
     pub notifier: Arc<Notifier>,
+    /// The welcome of the first run, until something is opened.
+    pub tips: Mutex<Vec<Tip>>,
 }
 
 /// Whether the launcher should say the file index is still being built.
@@ -32,6 +35,15 @@ pub fn still_indexing(state: IndexState, failed: bool) -> bool {
         IndexState::Ready => false,
         IndexState::Indexing => true,
         IndexState::Idle => !failed,
+    }
+}
+
+impl Host {
+    /// Show these lines (see [`crate::welcome::tips`]) under the empty search
+    /// box from the next time the launcher opens.
+    #[cfg_attr(unix, allow(dead_code))]
+    pub fn set_tips(&self, tips: Vec<Tip>) {
+        *self.tips.lock() = tips;
     }
 }
 
@@ -48,6 +60,8 @@ impl lince_ui::LauncherHost for Host {
         match lince_source_apps::launch::execute(&hit.action, how) {
             Ok(()) => {
                 if how == Activation::Open {
+                    // Whoever opened something knows how it works.
+                    *self.tips.lock() = Vec::new();
                     let snapshot = {
                         let mut usage = self.usage.lock();
                         // Copies the store only if a search still holds it.
@@ -66,6 +80,10 @@ impl lince_ui::LauncherHost for Host {
                 self.notifier.push(text, Severity::Error);
             }
         }
+    }
+
+    fn tips(&self) -> Vec<Tip> {
+        self.tips.lock().clone()
     }
 
     fn status_line(&self) -> Option<String> {

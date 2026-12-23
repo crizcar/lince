@@ -80,3 +80,21 @@ apps_folder = "no se pudo abrir la carpeta de aplicaciones: {error}"
 reveal = "no se pudo mostrar \"{path}\" en el Explorador: {error}"
 clipboard_busy = "el portapapeles está ocupado (otro programa lo tiene abierto)"
 clipboard = "no se pudo copiar al portapapeles: {error}"
+
+[welcome]
+space = "Espacio"
+launcher = "Abre y cierra lince desde cualquier programa"
+screen = "Pone letras en los botones y enlaces: escribe una para hacer clic"
+open = "Abre lo que elegiste. Esc cierra lince"
+taken = "Lo usa otro programa. Cámbialo en el menú del ícono de lince"
+
+[windows]
+hotkey_taken = "{hotkey} lo usa otro programa, así que no abre lince. Haz clic aquí para elegir otro."
+hotkey_taken_screen = "{hotkey} lo usa otro programa, así que no pone letras en la pantalla. Haz clic aquí para elegir otro."
+hotkeys_menu = "Cambiar los atajos…"
+hotkey_launcher = "Abrir lince con:"
+hotkey_screen = "Letras en la pantalla con:"
+hotkey_busy = "{hotkey} (ocupado)"
+hotkey_other = "Otro… (archivo de configuración)"
+hotkey_changed = "Listo. El atajo nuevo es {hotkey}."
+hotkey_save_failed = "No se pudo guardar el atajo: {error}"
