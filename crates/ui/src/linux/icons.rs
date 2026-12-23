@@ -696,4 +696,57 @@ mod tests {
         assert_eq!(names_for(&t.0)[0], "folder");
         release();
     }
+
+    /// A sheet with the icons of this machine, in `shots/icons.png` of the
+    /// repository, to look at.
+    #[test]
+    #[ignore]
+    fn icons_of_this_desktop() {
+        let t = Temp::new("sheet");
+        let mut keys: Vec<PathBuf> = ["a.pdf", "a.txt", "a.png", "a.mp3", "a.zip", "a.rs", "a.odt"]
+            .map(|n| t.write(n, ""))
+            .into();
+        keys.push(t.0.clone());
+        let mut apps: Vec<PathBuf> = fs::read_dir("/usr/share/applications")
+            .map(|d| d.filter_map(|e| Some(e.ok()?.path())).collect())
+            .unwrap_or_default();
+        apps.sort();
+        keys.extend(apps);
+        let (size, columns) = (32u32, 16u32);
+        let mut sheet = Pixmap::new(columns * 40, 40 * 16).unwrap();
+        sheet.fill(tiny_skia::Color::WHITE);
+        for theme in ["Adwaita", "Yaru"] {
+            set_theme(theme);
+            let start = std::time::Instant::now();
+            for key in &keys {
+                if load(key.to_str().unwrap(), size).is_none() {
+                    println!("{theme}: no icon for {}", key.display());
+                }
+            }
+            println!("{theme}: {} icons in {:?}", keys.len(), start.elapsed());
+        }
+        for (i, key) in keys.iter().take(256).enumerate() {
+            let Some(icon) = load(key.to_str().unwrap(), size) else {
+                continue;
+            };
+            let mut map = Pixmap::new(size, size).unwrap();
+            map.data_mut().copy_from_slice(&icon.data);
+            for p in map.data_mut().as_chunks_mut::<4>().0 {
+                p.swap(0, 2);
+            }
+            let (x, y) = (i as u32 % columns * 40 + 4, i as u32 / columns * 40 + 4);
+            let paint = PixmapPaint::default();
+            sheet.draw_pixmap(
+                x as i32,
+                y as i32,
+                map.as_ref(),
+                &paint,
+                Transform::identity(),
+                None,
+            );
+        }
+        let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shots/icons.png");
+        fs::write(out, sheet.encode_png().unwrap()).unwrap();
+        release();
+    }
 }

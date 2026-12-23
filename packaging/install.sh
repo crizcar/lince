@@ -135,7 +135,6 @@ install_linux() {
     if [ -n "${LINCE_NO_START:-}" ]; then
         return 0
     fi
-    "$bin" --install-autostart >/dev/null 2>&1 || true
     if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
         # On its own, so that it goes on when this terminal is closed.
         if have setsid; then
@@ -143,11 +142,10 @@ install_linux() {
         else
             nohup "$bin" </dev/null >/dev/null 2>&1 &
         fi
-        say "It is running, and will start when you log in. You can also open it from the applications menu." \
-            "Ya está funcionando, y partirá al iniciar sesión. También puedes abrirlo desde el menú de aplicaciones."
-    else
-        say "Open it from the applications menu. It will start when you log in." \
-            "Ábrelo desde el menú de aplicaciones. Partirá al iniciar sesión."
+    fi
+    say "Open it from the applications menu." "Ábrelo desde el menú de aplicaciones."
+    if "$bin" --install-autostart >/dev/null 2>&1; then
+        say "It will also start when you log in." "También partirá al iniciar sesión."
     fi
 }
 
