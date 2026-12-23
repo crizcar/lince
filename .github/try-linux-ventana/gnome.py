@@ -5,7 +5,7 @@ from gi.repository import Gio, GLib
 
 OUT = os.environ.get("OUT", "out")
 KEY = dict(esc=1, enter=28, ctrl=29, alt=56, space=57, shift=42, up=103, down=108,
-           a=30, b=48, c=46, d=32, e=18, f=33, h=35, i=23, l=38, m=50, n=49, o=24,
+           a=30, p=25, b=48, c=46, d=32, e=18, f=33, h=35, i=23, l=38, m=50, n=49, o=24,
            r=19, s=31, t=20, x=45, semicolon=39, apostrophe=40, backspace=14)
 
 
