@@ -172,11 +172,12 @@ uninstall_linux() {
     # Only what lince can make again.
     rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/lince"
     update_menu_linux
-    config="${XDG_CONFIG_HOME:-$HOME/.config}/lince"
     say "lince was removed." "lince se quitó."
-    if [ -d "$config" ]; then
-        say "Your settings are still in $config" "Tu configuración sigue en $config"
-    fi
+    for left in "${XDG_CONFIG_HOME:-$HOME/.config}/lince" "${XDG_STATE_HOME:-$HOME/.local/state}/lince"; do
+        [ -d "$left" ] || continue
+        say "Your settings or history are still in $left. Delete that folder if you do not want them." \
+            "Tu configuración o tu historial siguen en $left. Borra esa carpeta si no los quieres."
+    done
 }
 
 # --- end Linux ---
