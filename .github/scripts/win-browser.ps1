@@ -59,7 +59,7 @@ foreach ($c in 'asdfghjklqwertyuiop'.ToCharArray()) {
 $title = Foreground
 Write-Host "TITLE $title"
 Shot "$Browser-5-kiosk-end"
-foreach ($n in 'button', 'link', 'input', 'check', 'radio', 'select', 'textarea', 'rolebutton', 'editable', 'tab', 'switch', 'details', 'iframe', 'shadow') {
+foreach ($n in 'button', 'link', 'input', 'check', 'radio', 'select', 'textarea', 'rolebutton', 'textbox', 'tab', 'switch', 'details', 'iframe', 'shadow') {
   Check "$n clicked" ($title -match "\b$n\b")
 }
 Start-Sleep 40

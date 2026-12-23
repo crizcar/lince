@@ -26,7 +26,7 @@ function Key([byte[]]$vks) {
   [array]::Reverse($vks)
   foreach ($k in $vks) { [W]::keybd_event($k, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 20 }
 }
-function Type([string]$s) { [System.Windows.Forms.SendKeys]::SendWait($s); Start-Sleep -Milliseconds 700 }
+function Send-Text([string]$s) { [System.Windows.Forms.SendKeys]::SendWait($s); Start-Sleep -Milliseconds 700 }
 function Shot([string]$name) {
   $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
   $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
@@ -53,8 +53,22 @@ function Start-Lince([string[]]$argv) {
 function Mem($p, [string]$when) {
   $p.Refresh(); Write-Host ("MEM   {0}: private {1:n2} MB" -f $when, ($p.PrivateMemorySize64 / 1MB))
 }
-function Launcher-Visible { $h = [W]::FindWindowW('LinceLauncher', $null); ($h -ne [IntPtr]::Zero) -and [W]::IsWindowVisible($h) }
+function Find-Window([string]$class) { [W]::FindWindowW($class, [NullString]::Value) }
+function Launcher-Visible { $h = Find-Window 'LinceLauncher'; ($h -ne [IntPtr]::Zero) -and [W]::IsWindowVisible($h) }
 function Finish {
   Get-ChildItem $Out -Filter *.err | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName }
   if ($script:Failures) { Write-Host "$($script:Failures.Count) failed"; exit 1 }
 }
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class Integrity {
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint a, bool i, int pid);
+  [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr p, uint a, out IntPtr t);
+  [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr t, int c, out int v, int n, out int r);
+  public static string Of(int pid) {
+    IntPtr t; int v, r;
+    if (!OpenProcessToken(OpenProcess(0x1000, false, pid), 8, out t)) return "unknown";
+    return GetTokenInformation(t, 20, out v, 4, out r) ? (v != 0 ? "elevated" : "not elevated") : "unknown";
+  }
+}
+'@
