@@ -80,3 +80,6 @@ apps_folder = "no se pudo abrir la carpeta de aplicaciones: {error}"
 reveal = "no se pudo mostrar \"{path}\" en el Explorador: {error}"
 clipboard_busy = "el portapapeles está ocupado (otro programa lo tiene abierto)"
 clipboard = "no se pudo copiar al portapapeles: {error}"
+
+[windows]
+autostart_other_user = "No se instaló: tu cuenta no es administradora, así que Windows no puede iniciar lince por ti. Ábrelo desde el menú Inicio."

@@ -7,27 +7,72 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: try-win-instalar
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  probe:
+  # Fails within a minute if the installer script does not compile.
+  script:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      - name: What the runner looks like
+      - uses: actions/checkout@v7
+      - shell: pwsh
+        run: packaging/windows/build.ps1 -Exe LICENSE
+
+  build:
+    strategy:
+      matrix:
+        include:
+          - { name: new, ref: "" }
+          - { name: old, ref: main }
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+      - run: cargo build --release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: exe-${{ matrix.name }}
+          path: target/release/lince.exe
+          if-no-files-found: error
+
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [fresh, upgrade, download, wizard]
+    name: ${{ matrix.scenario }}
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: exe-new, path: new }
+      - uses: actions/download-artifact@v8
+        with: { name: exe-old, path: old }
+      - name: Package
         shell: pwsh
         run: |
-          whoami /groups | Select-String "Label|S-1-5-32-544"
-          "user $env:USERNAME domain $env:USERDOMAIN session $((Get-Process -Id $PID).SessionId)"
-          quser
-          Get-Process explorer, sihost, winlogon -ErrorAction SilentlyContinue | Format-Table Name, Id, SessionId
-          Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System | Format-List EnableLUA, ConsentPromptBehaviorAdmin
-          Get-ChildItem "C:\Program Files (x86)\Inno*", "C:\Program Files\Inno*" -ErrorAction SilentlyContinue
-          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          if (Test-Path $iscc) { (Get-Item $iscc).VersionInfo.ProductVersion; Get-ChildItem "C:\Program Files (x86)\Inno Setup 6\Languages" | Select-Object -Expand Name }
-          Get-Command winget -ErrorAction SilentlyContinue | Format-List Source, Version
-          Get-ComputerInfo OsName, OsBuildNumber
-          Get-Volume | Format-Table
-          Get-Acl "C:\Program Files" | Format-List Owner, AccessToString
-          New-Item -ItemType Directory "C:\Program Files\probe" | Get-Acl | Format-List Owner
-          Start-Process explorer.exe; Start-Sleep 5
-          Get-Process explorer -ErrorAction SilentlyContinue | Format-Table Name, Id, SessionId
-          exit 0
+          packaging/windows/build.ps1 -Exe new/lince.exe -Version 0.2.0 -OutDir package
+          packaging/windows/build.ps1 -Exe new/lince.exe -Version 0.2.1 -OutDir package-next
+      - name: Test
+        shell: pwsh
+        run: packaging/windows/test.ps1 -Scenario ${{ matrix.scenario }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-${{ matrix.scenario }}
+          path: test-output
