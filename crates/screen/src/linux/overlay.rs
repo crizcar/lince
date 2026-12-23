@@ -313,12 +313,21 @@ impl Display {
             c.xtest_fake_input(kind, detail, 0, self.root, x, y, 0)
                 .map(drop)
         };
+        // Window managers and programs react to each step, and some lose track
+        // when all of them come at once.
+        let pause = |ms| -> Result<()> {
+            c.get_input_focus()?.reply()?;
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+            Ok(())
+        };
         send(MOTION_NOTIFY_EVENT, 0, x as i16, y as i16)?;
+        pause(15)?;
         send(BUTTON_PRESS_EVENT, button, 0, 0)?;
         send(BUTTON_RELEASE_EVENT, button, 0, 0)?;
-        c.get_input_focus()?.reply()?;
+        c.flush()?;
         // A menu that opened would follow the pointer.
         if !right {
+            pause(100)?;
             send(MOTION_NOTIFY_EVENT, 0, before.root_x, before.root_y)?;
         }
         c.flush()?;

@@ -133,8 +133,8 @@ print("ms from asking to having the focus:", [round(t) for t in times])
 demo = subprocess.Popen(["/usr/bin/python3", f"{here}/demo_window.py"], stdout=desk_log, stderr=desk_log, text=True)
 if until(lambda: sh("xdotool", "search", "--onlyvisible", "--name", "^Demo$"), 20):
     time.sleep(1.5); sh("xdotool", "windowfocus", "--sync", sh("xdotool", "search", "--onlyvisible", "--name", "^Demo$").split("\n")[0])
-    for turn in range(5):
-        key("ctrl+m"); time.sleep(2 if turn == 0 else 0.8); shot(f"7-labels-{turn}")
+    for turn in range(12):
+        key("ctrl+m"); time.sleep(2 if turn == 0 else 0.8); turn in (0, 1, 11) and shot(f"7-labels-{turn}")
         # Top to bottom, left to right: "a" is the first button.
         key("a"); time.sleep(0.6)
         check(f"typing a label clicks ({turn})", until(lambda: len(desk_said("CLICKED Uno")) == turn + 1, 3), desk_said("CLICKED"))

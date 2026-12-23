@@ -44,6 +44,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with: { name: lince, path: bin }
       - run: |
+          printf 'Acquire::http::Timeout "20";\nAcquire::Retries "5";\n' | sudo tee /etc/apt/apt.conf.d/99ci >/dev/null
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends xvfb xdotool xclip xterm imagemagick x11-xserver-utils x11-xkb-utils x11-utils \
             dbus-daemon python3-gi libglib2.0-bin fonts-noto-core fonts-dejavu-core adwaita-icon-theme \
@@ -68,6 +69,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with: { name: lince, path: bin }
       - run: |
+          printf 'Acquire::http::Timeout "20";\nAcquire::Retries "5";\n' | sudo tee /etc/apt/apt.conf.d/99ci >/dev/null
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends gnome-shell gnome-settings-daemon xwayland \
             dbus-daemon python3-gi gnome-text-editor libgl1-mesa-dri fonts-noto-core fonts-dejavu-core xdg-desktop-portal-gnome \
@@ -93,6 +95,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with: { name: lince, path: bin }
       - run: |
+          printf 'Acquire::http::Timeout "20";\nAcquire::Retries "5";\n' | sudo tee /etc/apt/apt.conf.d/99ci >/dev/null
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends sway xwayland foot wtype grim dbus-daemon fonts-noto-core
       - run: |
@@ -116,6 +119,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with: { name: lince, path: bin }
       - run: |
+          printf 'Acquire::http::Timeout "20";\nAcquire::Retries "5";\n' | sudo tee /etc/apt/apt.conf.d/99ci >/dev/null
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends gnome-shell gnome-settings-daemon xwayland \
             dbus-daemon python3-gi gnome-text-editor libgl1-mesa-dri fonts-noto-core
@@ -138,6 +142,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with: { name: lince, path: bin }
       - run: |
+          printf 'Acquire::http::Timeout "20";\nAcquire::Retries "5";\n' | sudo tee /etc/apt/apt.conf.d/99ci >/dev/null
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends kwin-wayland libkf5globalaccel-bin xdg-desktop-portal xdg-desktop-portal-kde \
             xwayland foot xdotool kde-spectacle dbus-daemon libglib2.0-bin libgl1-mesa-dri fonts-noto-core procps

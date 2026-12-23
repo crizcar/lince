@@ -68,7 +68,9 @@ enum Phase {
     Idle,
     Scanning {
         display: Option<Box<Display>>,
+        /// The window, or the whole screen if it is not `known` which one.
         clip: Rect,
+        known: bool,
         started: Instant,
         /// The message is up.
         told: bool,
@@ -200,6 +202,7 @@ impl Inner {
         let mut pid = None;
         let mut clip = Rect::default();
         let mut display = None;
+        let mut known = false;
         if !self.wayland {
             let found = Display::open().and_then(|d| Ok((d.target()?, d)));
             match found {
@@ -207,6 +210,7 @@ impl Inner {
                     clip = d.screen();
                     if let Some(t) = target {
                         pid = t.pid;
+                        known = true;
                         clip = t.rect.intersect(&d.screen());
                     }
                     display = Some(Box::new(d));
@@ -220,6 +224,7 @@ impl Inner {
         self.phase = Phase::Scanning {
             display,
             clip,
+            known,
             started: Instant::now(),
             told: false,
         };
@@ -285,6 +290,7 @@ impl Inner {
                 clip,
                 started,
                 told,
+                ..
             } => {
                 let at = *started + Duration::from_millis(SCANNING_TOAST_MS.into());
                 if at > now {
@@ -340,6 +346,7 @@ impl Inner {
         let Phase::Scanning {
             display,
             clip,
+            known,
             started,
             ..
         } = phase
@@ -360,7 +367,7 @@ impl Inner {
         });
         let scan_ms = started.elapsed().as_millis().min(u32::MAX.into()) as u32;
         let count = match display {
-            Some(d) => self.show_labels(d, clip, scan),
+            Some(d) => self.show_labels(d, clip, known, scan),
             None => self.show_list(scan),
         };
         self.emit(ScreenEvent::Scanned {
@@ -392,9 +399,9 @@ impl Inner {
         count
     }
 
-    fn show_labels(&mut self, display: Box<Display>, clip: Rect, scan: Scan) -> usize {
+    fn show_labels(&mut self, display: Box<Display>, clip: Rect, known: bool, scan: Scan) -> usize {
         // Some programs answer with positions inside their window.
-        let shift = if near(scan.frame, clip) || scan.frame.is_empty() {
+        let shift = if !known || near(scan.frame, clip) || scan.frame.is_empty() {
             (0, 0)
         } else {
             (clip.left - scan.frame.left, clip.top - scan.frame.top)
