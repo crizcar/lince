@@ -27,24 +27,23 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup show active-toolchain || rustup toolchain install
-      - run: rustup target add ${{ matrix.arch }}-unknown-linux-musl
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --target ${{ matrix.arch }}-unknown-linux-musl
-      - run: |
-          cp target/${{ matrix.arch }}-unknown-linux-musl/release/lince .
-          file lince; ls -l lince
+      - run: sudo apt-get update -q && sudo apt-get install -qy rpm
+      - run: packaging/linux/build.sh dist
+      - run: cd dist && sha256sum lince-* > SHA256SUMS && cat SHA256SUMS
+      - run: cp packaging/install.sh packaging/linux/try.sh dist/
       - uses: actions/upload-artifact@v7
         with:
-          name: bin-${{ matrix.arch }}
-          path: lince
+          name: dist-${{ matrix.arch }}
+          path: dist
 
-  start:
+  install:
     needs: build
     strategy:
       fail-fast: false
       matrix:
         arch: [x86_64, aarch64]
-        image: ["debian:10", "ubuntu:18.04", "fedora:latest", "archlinux:latest", "opensuse/leap:15.6", "alpine:latest"]
+        image: ["debian:10", "debian:latest", "ubuntu:18.04", "ubuntu:latest", "fedora:latest", "archlinux:latest", "opensuse/leap:15.6", "alpine:latest"]
         exclude:
           - { arch: aarch64, image: "archlinux:latest" }
     runs-on: ${{ matrix.arch == 'x86_64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
@@ -52,8 +51,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@v7
         with:
-          name: bin-${{ matrix.arch }}
-      - run: chmod +x lince && docker run --rm -v "$PWD:/w:ro" ${{ matrix.image }} /w/lince --version
+          name: dist-${{ matrix.arch }}
+      - run: |
+          python3 -m http.server 8000 >/dev/null 2>&1 &
+          docker run --rm --network host -v "$PWD:/dist:ro" ${{ matrix.image }} sh /dist/try.sh
 
   measure:
     runs-on: ubuntu-24.04
