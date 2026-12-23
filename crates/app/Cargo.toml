@@ -41,7 +41,8 @@ features = [
 ]
 
 [target.'cfg(target_os = "linux")'.dependencies]
-rustix.workspace = true
+rustix = { workspace = true, features = ["process"] }
+serde.workspace = true
 x11rb.workspace = true
 zbus.workspace = true
 

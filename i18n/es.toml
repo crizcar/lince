@@ -82,6 +82,14 @@ clipboard_busy = "el portapapeles está ocupado (otro programa lo tiene abierto)
 clipboard = "no se pudo copiar al portapapeles: {error}"
 
 [linux]
+autostart = "Iniciar al entrar a mi sesión"
+autostart_on = "lince se iniciará cuando entres a tu sesión."
+autostart_off = "lince ya no se iniciará cuando entres a tu sesión."
+autostart_failed = "No se pudo cambiar el inicio automático de lince: {error}"
+welcome = "lince está funcionando. Presiona {hotkey} para abrirlo."
+no_tray = "Este escritorio no muestra el ícono de lince. Todo funciona sin él; la configuración está en ~/.config/lince/config.toml."
+shortcut_manual = "Este escritorio no deja que lince ponga su propio atajo. En la configuración del teclado, agrega uno que ejecute: lince --toggle"
+shortcut_screen = "Etiquetar lo que se puede pulsar"
 broken_entry = "la aplicación no está bien instalada"
 no_terminal = "necesita una terminal y no se encontró ninguna"
 no_handler = "no hay ningún programa para abrir este tipo de archivo"

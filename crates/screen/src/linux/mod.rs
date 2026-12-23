@@ -1,5 +1,8 @@
 //! Screen search.
 
+use std::os::fd::BorrowedFd;
+use std::time::Instant;
+
 use crate::{ScreenEvent, ScreenOptions};
 
 /// Handle to screen search. Create once on the UI thread.
@@ -20,6 +23,15 @@ impl ScreenSearch {
 
     pub fn is_active(&self) -> bool {
         false
+    }
+
+    pub fn fds(&self) -> Vec<BorrowedFd<'_>> {
+        Vec::new()
+    }
+
+    /// Handle what is pending. Returns when to call again regardless.
+    pub fn dispatch(&self) -> Option<Instant> {
+        None
     }
 
     pub fn set_listener(&self, _f: impl FnMut(ScreenEvent) + 'static) {}

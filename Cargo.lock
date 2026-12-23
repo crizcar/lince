@@ -414,6 +414,7 @@ dependencies = [
  "lince-ui",
  "parking_lot",
  "rustix",
+ "serde",
  "windows",
  "x11rb",
  "zbus",

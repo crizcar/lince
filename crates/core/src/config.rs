@@ -87,7 +87,13 @@ impl Default for Config {
 impl Default for Hotkeys {
     fn default() -> Self {
         Hotkeys {
-            launcher: "Alt+Space".into(),
+            // On Linux desktops Alt+Space opens the window menu or KRunner.
+            launcher: if cfg!(target_os = "linux") {
+                "Ctrl+Alt+Space"
+            } else {
+                "Alt+Space"
+            }
+            .into(),
             screen_search: "Ctrl+M".into(),
         }
     }
