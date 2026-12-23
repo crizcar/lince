@@ -36,7 +36,7 @@ mod platform;
 mod platform;
 
 /// What the launcher needs from the app. Called from a worker thread
-/// (`search`) and from the UI thread (`activate`, `status_line`).
+/// (`search`) and from the UI thread (everything else).
 pub trait LauncherHost: Send + Sync + 'static {
     /// Return the best `limit` hits, best first. Stop early if `cancel` fires.
     fn search(&self, query: &Query, limit: usize, cancel: &Cancel) -> Vec<Hit>;
@@ -48,6 +48,20 @@ pub trait LauncherHost: Send + Sync + 'static {
     fn status_line(&self) -> Option<String> {
         None
     }
+
+    /// Lines to show under the empty search box: the welcome of the first
+    /// run. Asked every time the launcher is shown.
+    fn tips(&self) -> Vec<Tip> {
+        Vec::new()
+    }
+}
+
+/// One line of the welcome: a key and what it does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tip {
+    /// Drawn as a keycap, e.g. `Alt+Space`.
+    pub key: String,
+    pub text: String,
 }
 
 /// Texts and sizes; strings come from `lince_core::I18n`.
