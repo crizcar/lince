@@ -28,6 +28,7 @@ use crate::Remote;
 use crate::config_io::{self, Paths};
 use crate::engine::{Engine, Event};
 use crate::notify::Severity;
+use crate::welcome::{self, Shortcut};
 use hotkeys::Registered;
 use menu_bar::{Item, MenuBar};
 use permission::{Missing, Permission};
@@ -146,7 +147,6 @@ pub fn run(remote: Option<Remote>) -> i32 {
                 return 1;
             }
         };
-    let first_time = !paths.config.exists();
 
     let ns_app = NSApplication::sharedApplication(mtm);
     // No Dock icon and no menus, also when not started from lince.app.
@@ -169,10 +169,17 @@ pub fn run(remote: Option<Remote>) -> i32 {
     for signal in [SIGTERM, SIGINT] {
         on_signal(signal, || with_app(|a| a.quit()));
     }
-    if first_time {
+    let first_run = app.engine.borrow().first_run;
+    if first_run {
         app.welcome();
     }
-    if let Some(remote) = remote {
+    let asked = match remote {
+        // Nothing to hide yet.
+        Some(Remote::Toggle) => Some(Remote::Show),
+        None if first_run => Some(Remote::Show),
+        other => other,
+    };
+    if let Some(remote) = asked {
         on_main(move || with_app(|a| a.remote(remote)));
     }
     drop(app);
@@ -473,7 +480,7 @@ impl App {
                 Err(code) => {
                     eprintln!("lince: hotkey {text}: error {code}");
                     let path = engine.paths.config.display().to_string();
-                    let shown = hotkeys::display(text, engine.i18n.t("macos.space"));
+                    let shown = hotkeys::display(text, engine.i18n.t("welcome.space"));
                     let text = engine
                         .i18n
                         .t_args("app.hotkey_taken", &[("hotkey", &shown), ("path", &path)]);
@@ -484,15 +491,27 @@ impl App {
         self.hotkeys.replace(new);
     }
 
-    /// The first start shows nothing but a small icon: say what to do.
+    /// Lines of help in the launcher until the user opens something.
     fn welcome(&self) {
-        let text = {
-            let engine = self.engine.borrow();
-            let space = engine.i18n.t("macos.space");
-            let hotkey = hotkeys::display(&engine.config.hotkeys.launcher, space);
-            engine.i18n.t_args("macos.welcome", &[("hotkey", &hotkey)])
+        let engine = self.engine.borrow();
+        let registered = self.hotkeys.borrow();
+        let space = engine.i18n.t("welcome.space");
+        let shown = |id, text: &str| {
+            let works = registered.iter().any(|r| r.id == id);
+            (works, hotkeys::display(text, space))
         };
-        self.notify(text, Severity::Info);
+        let wanted = &engine.config.hotkeys;
+        let launcher = shown(hotkeys::LAUNCHER, &wanted.launcher);
+        let screen = shown(hotkeys::SCREEN, &wanted.screen_search);
+        fn shortcut((works, key): &(bool, String)) -> Shortcut<'_> {
+            match key.as_str() {
+                "" => Shortcut::Off,
+                _ if *works => Shortcut::Works(key),
+                _ => Shortcut::Taken(key),
+            }
+        }
+        let tips = welcome::tips(&engine.i18n, shortcut(&launcher), shortcut(&screen));
+        engine.host.set_tips(tips);
     }
 
     fn quit(&self) {

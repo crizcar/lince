@@ -201,7 +201,12 @@ impl Inner {
             return;
         }
         let status = self.host.status_line();
-        let effect = self.model.borrow_mut().show(status);
+        let tips = self.host.tips();
+        let effect = {
+            let mut model = self.model.borrow_mut();
+            model.tips = tips;
+            model.show(status)
+        };
         self.icon_session.set(self.icon_session.get() + 1);
         *self.marked.borrow_mut() = None;
 

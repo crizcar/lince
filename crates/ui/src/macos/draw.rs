@@ -303,7 +303,7 @@ pub(crate) fn draw(f: Frame<'_>) {
     );
 
     let c = lay.content;
-    if c.rows > 0 || c.no_results || c.status {
+    if c.rows > 0 || c.no_results || c.status || c.tips > 0 {
         let r = rect(0.0, m::SEARCH_H - hairline, width, m::SEARCH_H);
         fill(r, 0.0, p.separator);
     }
@@ -371,6 +371,23 @@ pub(crate) fn draw(f: Frame<'_>) {
     }
 
     let text_right = width - m::SEARCH_PAD_X;
+    for (i, tip) in f.model.tips.iter().take(c.tips).enumerate() {
+        let t = lay.tip_top(i);
+        let mid = t + m::TIP_H / 2.0;
+        let half = m::KEY_H / 2.0 + 2.0;
+        let left = m::LIST_PAD + m::ROW_PAD_X;
+        let key = rect(left, mid - half, left + m::TIP_KEY_W, mid + half);
+        fill(key, 4.0, p.key_fill);
+        outline(key, 4.0, hair, p.selected_edge);
+        let style = Style {
+            align: NSTextAlignment::Center,
+            ..Style::new(m::SUB_FONT, p.text)
+        };
+        line(&tip.key, style, key);
+        let x = left + m::TIP_KEY_W + m::ICON_GAP;
+        let r = rect(x, t, text_right, t + m::TIP_H);
+        line(&tip.text, Style::new(m::TITLE_FONT, p.text), r);
+    }
     if c.rows == 0 && c.no_results {
         let t = lay.list_top();
         let r = rect(lay.text_left(), t, text_right, t + m::EMPTY_H);
@@ -378,7 +395,7 @@ pub(crate) fn draw(f: Frame<'_>) {
     }
     if let Some(s) = &f.model.status {
         let t = lay.status_top();
-        if c.rows > 0 || c.no_results {
+        if c.rows > 0 || c.no_results || c.tips > 0 {
             fill(rect(0.0, t, width, t + hairline), 0.0, p.separator);
         }
         let glyph = rect(icon_mid - 12.0, t, icon_mid + 12.0, t + m::STATUS_H);
