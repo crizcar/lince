@@ -300,6 +300,9 @@ impl App {
                 self.tray_check = None;
                 self.explain_tray();
             }
+            if self.ending {
+                break;
+            }
             next = [next, self.tray_check].into_iter().flatten().min();
             self.wait(next);
             self.wake.clear();
@@ -335,6 +338,7 @@ impl App {
             Err(e) => {
                 // XWayland can end and start again; try when next asked for.
                 eprintln!("lince: {e}");
+                self.ending = !session_alive();
                 self.launcher = None;
                 *self.clipboard.lock() = None;
                 None
@@ -462,6 +466,7 @@ impl App {
                 }
                 self.appearance = look;
             }
+            Message::Bus(bus::Event::Closed) => self.ending = !session_alive(),
             Message::Bus(bus::Event::TrayClicked) => self.request(Remote::Toggle),
             Message::Bus(bus::Event::Shortcut(remote)) => self.request(remote),
             Message::Bus(bus::Event::Menu(item)) => self.on_menu(item),
@@ -585,6 +590,19 @@ impl App {
             bus.set_autostart(autostart::is_installed());
         }
     }
+}
+
+/// Whether the desktop we were started in is still there. Left running after
+/// a logout, we would answer for the lince of the next session and show
+/// nothing. (On X11 the loop ends with the X server.)
+fn session_alive() -> bool {
+    let set = |v: &str| std::env::var_os(v).filter(|v| !v.is_empty());
+    let Some(display) = set("WAYLAND_DISPLAY") else {
+        return set("DISPLAY").is_some();
+    };
+    // An absolute name stays as it is.
+    let path = Path::new(&set("XDG_RUNTIME_DIR").unwrap_or_default()).join(display);
+    std::os::unix::net::UnixStream::connect(path).is_ok()
 }
 
 /// What opening and copying need from the window and the notifications.

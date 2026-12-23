@@ -34,6 +34,8 @@ pub enum Event {
     Shortcut(Remote),
     /// The desktop has no way to set shortcuts, or the user said no.
     NoShortcuts,
+    /// The session bus is gone, as it is after a logout.
+    Closed,
 }
 
 type Sink = Arc<dyn Fn(Event) + Send + Sync>;
@@ -96,6 +98,7 @@ impl Bus {
         });
         let (tx, rx) = mpsc::channel();
         let state = shared.clone();
+        let sink = shared.sink.clone();
         std::thread::Builder::new()
             .name("lince-dbus".into())
             .stack_size(512 * 1024)
@@ -103,6 +106,7 @@ impl Bus {
                 if let Err(e) = zbus::block_on(serve(state, tx)) {
                     eprintln!("lince: session bus: {e}");
                 }
+                sink(Event::Closed);
             })
             .ok()?;
         // Local and quick; with no bus the thread ends at once.

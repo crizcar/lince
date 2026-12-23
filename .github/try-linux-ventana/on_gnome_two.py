@@ -1,5 +1,5 @@
 """GNOME with two monitors: lince opens on the one with the pointer."""
-import tempfile, time
+import subprocess, tempfile, time
 from common import *
 from gnome import Gnome
 
@@ -22,5 +22,10 @@ for side, step in [("left", 0.0), ("right", 200.0), ("left", -200.0), ("right", 
     check(f"on the {side} monitor", x == want, g.focus())
     g.shot(f"two-{side}")
     l.remote("--toggle"); time.sleep(0.5)
-l.end()
+
+# Logging out: the shell goes away, and lince must not stay behind.
+sh("pkill", "-KILL", "-x", "gnome-shell")
+try: code = l.p.wait(10)
+except subprocess.TimeoutExpired: code = "still running"; l.p.kill()
+check("lince ends with the session", code == 0, code)
 finish()
