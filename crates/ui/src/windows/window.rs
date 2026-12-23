@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use lince_core::{Activation, Hit};
+use lince_core::Hit;
 use parking_lot::Mutex;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
@@ -47,15 +47,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{PCWSTR, w};
 
 use crate::icons::{IconBackend, IconLoader, IconResult, Pixels};
-use crate::keys::{Command, Ctx, Mods, map_key};
-use crate::layout::{
-    Content, Layout, m, move_selection, page_selection, place, to_dip, to_px, within_search_strip,
-};
-use crate::model::icon_key;
+use crate::keys::{Mods, map_key};
+use crate::layout::{m, place, to_dip, to_px, within_search_strip};
+use crate::model::{Effect, Model, icon_key};
 use crate::platform::render::{Factories, Frame, Gfx};
 use crate::platform::sys::{self, DpiScope};
 use crate::search::SearchWorker;
-use crate::text::{TextBuffer, Utf16Decoder, paste_text};
+use crate::text::Utf16Decoder;
 use crate::theme::{DEFAULT_ACCENT, Palette, Rgba};
 use crate::{LauncherHost, LauncherOptions};
 
@@ -116,22 +114,13 @@ const CLASS_NAME: PCWSTR = w!("LinceLauncher");
 
 /// UI state that is cheap to keep while hidden.
 struct State {
-    text: TextBuffer,
+    /// What is shown and how it reacts, shared with the other systems.
+    model: Model,
     decoder: Utf16Decoder,
-    results: Vec<Hit>,
-    selected: usize,
-    hover: Option<usize>,
-    pressed: Option<usize>,
-    dragging: bool,
     tracking_leave: bool,
-    generation: u64,
-    /// Last generation whose search came back.
-    answered: u64,
-    status: Option<String>,
     caret_on: bool,
     /// Caret toggles left before it stays on.
     blinks_left: u32,
-    scroll_x: f32,
     dpi: u32,
     palette: Palette,
     /// System theme and accent as last read; `theme_stale` says they must be
@@ -288,20 +277,11 @@ impl Inner {
             hwnd: Cell::new(hwnd),
             host: host.clone(),
             state: RefCell::new(State {
-                text: TextBuffer::new(),
+                model: Model::new(&opts),
                 decoder: Utf16Decoder::default(),
-                results: Vec::new(),
-                selected: 0,
-                hover: None,
-                pressed: None,
-                dragging: false,
                 tracking_leave: false,
-                generation: 0,
-                answered: 0,
-                status: None,
                 caret_on: true,
                 blinks_left: 0,
-                scroll_x: 0.0,
                 dpi,
                 palette: Palette::new(true, backdrop, DEFAULT_ACCENT),
                 dark: true,
@@ -435,24 +415,10 @@ impl Inner {
         }
     }
 
-    fn layout(&self, st: &State) -> Layout {
-        let rows = st.results.len().min(self.opts.max_results);
-        Layout::new(
-            self.opts.width as f32,
-            Content {
-                rows,
-                no_results: rows == 0
-                    && !st.text.text().trim().is_empty()
-                    && st.generation_has_answer(),
-                status: st.status.is_some(),
-            },
-        )
-    }
-
     /// Window size in pixels for the current content.
     fn size_px(&self) -> (i32, i32) {
         let st = self.state.borrow();
-        let lay = self.layout(&st);
+        let lay = st.model.layout();
         (to_px(lay.width, st.dpi), to_px(lay.height(), st.dpi))
     }
 
@@ -538,15 +504,15 @@ impl Inner {
         self.refresh_palette();
         // Host callback before borrowing (re-entrancy rule above).
         let status = self.host.status_line();
+        let tips = self.host.tips();
         {
             let mut st = self.state.borrow_mut();
             st.dpi = mon_dpi;
-            st.status = status;
-            st.text.select_all();
+            st.model.tips = tips;
+            // Always `Effect::Search`, done below once the window is ready:
+            // files may have changed since the kept query was searched.
+            st.model.show(status);
             st.caret_on = true;
-            st.hover = None;
-            st.pressed = None;
-            st.scroll_x = 0.0;
             st.decoder = Utf16Decoder::default();
             st.icon_session += 1;
         }
@@ -569,8 +535,7 @@ impl Inner {
         }
         self.ensure_gfx();
         self.state.borrow_mut().visible = true;
-        // Refresh results for the kept query (files may have changed).
-        self.query_changed();
+        self.search();
         self.request_icons();
         // Entrance animation: start a few pixels low (the timer starts after
         // the first paint, so its time is not eaten by it).
@@ -661,7 +626,7 @@ impl Inner {
             }
             st.visible = false;
             st.focus_watch = None;
-            st.dragging = false;
+            st.model.dragging = false;
             st.composing = false;
             st.icon_session += 1;
         }
@@ -688,12 +653,40 @@ impl Inner {
         sys::compact_heaps();
     }
 
-    /// Text changed (or re-shown): start a new search generation.
-    fn query_changed(&self) {
+    /// Do what the model asked for. No borrow may be held.
+    fn run(&self, effect: Effect) {
+        match effect {
+            Effect::None => {}
+            Effect::Repaint => {
+                self.wake_caret();
+                self.invalidate();
+            }
+            Effect::Search => self.search(),
+            Effect::Hide => self.hide(),
+            Effect::Activate(hit, how) => {
+                // The host may pump messages (ShellExecute does).
+                self.host.activate(&hit, how);
+                self.hide();
+            }
+            Effect::Paste => {
+                let effect = match sys::clipboard_text(self.hwnd.get()) {
+                    Some(s) => self.state.borrow_mut().model.paste(&s),
+                    None => Effect::Repaint,
+                };
+                self.run(effect);
+            }
+            Effect::Copy(s) => {
+                sys::set_clipboard_text(self.hwnd.get(), &s);
+            }
+        }
+    }
+
+    /// `Effect::Search`: search the current query, or just show that it is
+    /// empty.
+    fn search(&self) {
         let (generation, text) = {
-            let mut st = self.state.borrow_mut();
-            st.generation += 1;
-            (st.generation, st.text.text().trim().to_string())
+            let st = self.state.borrow();
+            (st.model.generation(), st.model.query().to_string())
         };
         self.wake_caret();
         let worker = self.worker.borrow();
@@ -702,13 +695,6 @@ impl Inner {
                 w.cancel();
             }
             drop(worker);
-            {
-                let mut st = self.state.borrow_mut();
-                st.results = Vec::new();
-                st.selected = 0;
-                st.hover = None;
-                st.answered = st.generation;
-            }
             self.relayout();
         } else if let Some(w) = worker.as_ref() {
             w.submit(generation, &text);
@@ -724,15 +710,9 @@ impl Inner {
         let status = self.host.status_line();
         {
             let mut st = self.state.borrow_mut();
-            if generation != st.generation || !st.visible {
+            if !st.visible || !st.model.set_results(generation, hits, status) {
                 return;
             }
-            st.results = hits;
-            st.results.truncate(self.opts.max_results);
-            st.selected = 0;
-            st.hover = None;
-            st.answered = generation;
-            st.status = status;
         }
         self.relayout();
         self.request_icons();
@@ -753,9 +733,9 @@ impl Inner {
             let gfx = self.gfx.borrow();
             let Some(g) = gfx.as_ref() else { return };
             let keys: Vec<String> = st
+                .model
                 .results
                 .iter()
-                .take(self.opts.max_results)
                 .map(icon_key)
                 .filter(|k| !g.icons.contains(k.as_str()))
                 .collect();
@@ -797,8 +777,9 @@ impl Inner {
         if self.is_visible() && self.ensure_gfx() {
             let result = {
                 let mut st = self.state.borrow_mut();
-                let lay = self.layout(&st);
+                let lay = st.model.layout();
                 let st = &mut *st;
+                let md = &mut st.model;
                 let f = self.factories.borrow();
                 let mut gfx = self.gfx.borrow_mut();
                 match (f.as_ref(), gfx.as_mut()) {
@@ -807,16 +788,17 @@ impl Inner {
                         Frame {
                             layout: lay,
                             palette: &st.palette,
-                            text: &st.text,
+                            text: &md.text,
                             placeholder: &self.opts.placeholder,
-                            results: &st.results,
-                            selected: st.selected,
-                            hover: st.hover,
+                            results: &md.results,
+                            selected: md.selected,
+                            hover: md.hover,
                             caret_on: st.caret_on,
                             no_results: &self.opts.no_results,
-                            status: st.status.as_deref(),
+                            status: md.status.as_deref(),
                             kind_labels: &self.opts.kind_labels,
-                            scroll_x: &mut st.scroll_x,
+                            tips: &md.tips,
+                            scroll_x: &mut md.scroll_x,
                             dpi: st.dpi,
                             strip_only,
                         },
@@ -865,96 +847,15 @@ impl Inner {
         }
     }
 
-    fn activate(&self, index: Option<usize>, how: Activation) {
-        let hit = {
-            let st = self.state.borrow();
-            let i = index.unwrap_or(st.selected);
-            st.results.get(i).cloned()
-        };
-        let Some(hit) = hit else { return };
-        // No borrows held: the host may pump messages (ShellExecute does).
-        self.host.activate(&hit, how);
-        self.hide();
-    }
-
-    fn command(self: &Rc<Self>, cmd: Command) {
-        let mut text_changed = false;
-        let mut repaint = true;
-        match cmd {
-            Command::Hide => {
-                self.hide();
-                return;
-            }
-            Command::Activate(how) => return self.activate(None, how),
-            Command::OpenNth(n) => return self.activate(Some(n), Activation::Open),
-            Command::Paste => {
-                if let Some(s) = sys::clipboard_text(self.hwnd.get()) {
-                    text_changed = self.state.borrow_mut().text.insert(&paste_text(&s));
-                }
-            }
-            Command::CopySelection => {
-                let sel = {
-                    let st = self.state.borrow();
-                    let (a, b) = st.text.selection();
-                    st.text.text().get(a..b).map(str::to_string)
-                };
-                // No borrows held: the clipboard calls can pump messages.
-                if let Some(s) = sel.filter(|s| !s.is_empty()) {
-                    sys::set_clipboard_text(self.hwnd.get(), &s);
-                }
-                return;
-            }
-            Command::ClearText => {
-                let mut st = self.state.borrow_mut();
-                text_changed = !st.text.is_empty();
-                st.text.set_text("");
-            }
-            _ => {
-                let mut st = self.state.borrow_mut();
-                let rows = st.results.len().min(self.opts.max_results);
-                let t = &mut st.text;
-                match cmd {
-                    Command::MoveSelection(d) => {
-                        st.selected = move_selection(st.selected, d, rows);
-                    }
-                    Command::Page(dir) => {
-                        // Every result row is on screen, so a page is `rows`.
-                        st.selected = page_selection(st.selected, dir, rows, rows);
-                    }
-                    Command::Backspace => text_changed = t.backspace(),
-                    Command::DeleteWordLeft => text_changed = t.delete_word_left(),
-                    Command::Delete => text_changed = t.delete(),
-                    Command::DeleteWordRight => text_changed = t.delete_word_right(),
-                    Command::Left { word, extend } => t.left(word, extend),
-                    Command::Right { word, extend } => t.right(word, extend),
-                    Command::Home { extend } => t.home(extend),
-                    Command::End { extend } => t.end(extend),
-                    Command::SelectAll => t.select_all(),
-                    Command::Undo => text_changed = t.undo(),
-                    Command::Redo => text_changed = t.redo(),
-                    _ => repaint = false,
-                }
-            }
-        }
-        if text_changed {
-            self.query_changed();
-        } else if repaint {
-            self.wake_caret();
-            self.invalidate();
-        }
-    }
-
-    fn on_char(self: &Rc<Self>, unit: u16) {
-        let changed = {
+    fn on_char(&self, unit: u16) {
+        let effect = {
             let mut st = self.state.borrow_mut();
             match st.decoder.push(unit) {
-                Some(c) => st.text.insert_char(c),
-                None => false,
+                Some(c) => st.model.insert(c.encode_utf8(&mut [0; 4])),
+                None => Effect::None,
             }
         };
-        if changed {
-            self.query_changed();
-        }
+        self.run(effect);
     }
 
     fn mouse_dip(&self, lp: LPARAM) -> (f32, f32) {
@@ -967,20 +868,20 @@ impl Inner {
         // Hit testing only calls DirectWrite (no messages), so the state
         // borrow can stay: no copy of the query on every drag step.
         let st = self.state.borrow();
-        let left = self.layout(&st).text_left() - st.scroll_x;
+        let left = st.model.layout().text_left() - st.model.scroll_x;
         let f = self.factories.borrow();
         let mut gfx = self.gfx.borrow_mut();
         gfx.as_mut()?
-            .hit_test_text(f.as_ref()?, st.text.text(), x - left)
+            .hit_test_text(f.as_ref()?, st.model.text.text(), x - left)
     }
 
     fn on_mouse_move(&self, lp: LPARAM) {
         let (x, y) = self.mouse_dip(lp);
-        let dragging = self.state.borrow().dragging;
+        let dragging = self.state.borrow().model.dragging;
         if dragging {
             if let Some(pos) = self.text_pos_at(x) {
                 let mut st = self.state.borrow_mut();
-                st.text.set_caret_utf16(pos, true);
+                st.model.text.set_caret_utf16(pos, true);
                 drop(st);
                 self.wake_caret();
             }
@@ -989,12 +890,8 @@ impl Inner {
         }
         let (changed, track) = {
             let mut st = self.state.borrow_mut();
-            let row = self.layout(&st).row_at(x, y);
-            let changed = st.hover != row;
-            st.hover = row;
-            let track = !st.tracking_leave;
-            st.tracking_leave = true;
-            (changed, track)
+            let changed = st.model.mouse_move(x, y) == Effect::Repaint;
+            (changed, !std::mem::replace(&mut st.tracking_leave, true))
         };
         if track {
             let mut tme = TRACKMOUSEEVENT {
@@ -1015,47 +912,38 @@ impl Inner {
 
     fn on_mouse_down(&self, lp: LPARAM) {
         let (x, y) = self.mouse_dip(lp);
-        let (in_search, row) = {
-            let st = self.state.borrow();
-            let lay = self.layout(&st);
-            (lay.in_search(y), lay.row_at(x, y))
+        let in_search = {
+            let mut st = self.state.borrow_mut();
+            st.model.mouse_down(x, y);
+            st.model.dragging
         };
         if in_search {
             let extend = key_down(VK_SHIFT.0 as i32);
             if let Some(pos) = self.text_pos_at(x) {
-                let mut st = self.state.borrow_mut();
-                st.text.set_caret_utf16(pos, extend);
-                st.dragging = true;
-                drop(st);
+                self.state
+                    .borrow_mut()
+                    .model
+                    .text
+                    .set_caret_utf16(pos, extend);
                 self.wake_caret();
             }
             // SAFETY: valid window.
             unsafe { SetCapture(self.hwnd.get()) };
-        } else if let Some(r) = row {
-            let mut st = self.state.borrow_mut();
-            st.selected = r;
-            st.pressed = Some(r);
         }
         self.invalidate();
     }
 
     fn on_mouse_up(&self, lp: LPARAM) {
         let (x, y) = self.mouse_dip(lp);
-        let (was_drag, pressed, row) = {
+        let (was_drag, effect) = {
             let mut st = self.state.borrow_mut();
-            let row = self.layout(&st).row_at(x, y);
-            let was = std::mem::replace(&mut st.dragging, false);
-            (was, st.pressed.take(), row)
+            (st.model.dragging, st.model.mouse_up(x, y))
         };
         if was_drag {
             // SAFETY: we own the capture.
             let _ = unsafe { ReleaseCapture() };
         }
-        if let (Some(p), Some(r)) = (pressed, row)
-            && p == r
-        {
-            self.activate(Some(r), Activation::Open);
-        }
+        self.run(effect);
     }
 
     fn on_dpi_changed(&self, wp: WPARAM, lp: LPARAM) {
@@ -1180,14 +1068,10 @@ impl Inner {
                     shift: key_down(VK_SHIFT.0 as i32),
                     alt: key_down(VK_MENU.0 as i32),
                 };
-                let ctx = {
-                    let st = self.state.borrow();
-                    Ctx {
-                        has_selection: st.text.has_selection(),
-                        has_text: !st.text.is_empty(),
-                    }
-                };
-                self.command(map_key(wp.0 as u16, mods, ctx)?);
+                let ctx = self.state.borrow().model.key_context();
+                let command = map_key(wp.0 as u16, mods, ctx)?;
+                let effect = self.state.borrow_mut().model.command(command);
+                self.run(effect);
             }
             WM_CHAR => self.on_char(wp.0 as u16),
             WM_TIMER if wp.0 == TIMER_CARET => self.blink_caret(),
@@ -1199,7 +1083,7 @@ impl Inner {
             WM_MOUSELEAVE => {
                 let mut st = self.state.borrow_mut();
                 st.tracking_leave = false;
-                if st.hover.take().is_some() {
+                if st.model.mouse_leave() == Effect::Repaint {
                     drop(st);
                     self.invalidate();
                 }
@@ -1217,7 +1101,7 @@ impl Inner {
                         && windows::Win32::Graphics::Gdi::ScreenToClient(hwnd, &mut pt).as_bool()
                 } && {
                     let st = self.state.borrow();
-                    self.layout(&st).in_search(to_dip(pt.y, st.dpi))
+                    st.model.layout().in_search(to_dip(pt.y, st.dpi))
                 };
                 let id = if in_search { IDC_IBEAM } else { IDC_ARROW };
                 // SAFETY: system cursors.
@@ -1245,14 +1129,6 @@ impl Inner {
             _ => return None,
         }
         Some(LRESULT(0))
-    }
-}
-
-impl State {
-    /// True once the current generation's search came back (so "no results"
-    /// is not flashed while a search is still running).
-    fn generation_has_answer(&self) -> bool {
-        self.answered == self.generation
     }
 }
 
