@@ -28,12 +28,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: windows, os: windows-latest, exe: lince.exe }
-          - { name: linux, os: ubuntu-24.04, exe: lince }
-          - { name: macos, os: macos-26, exe: lince }
+        # macOS runners are scarce: work branches for the other systems leave
+        # them to those that need them (v0.2 and main always run all three).
+        name: ${{ fromJSON((startsWith(github.ref_name, 'v02/win-') || startsWith(github.ref_name, 'v02/linux-')) && '["windows","linux"]' || '["windows","linux","macos"]') }}
     name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ fromJSON('{"windows":"windows-latest","linux":"ubuntu-24.04","macos":"macos-26"}')[matrix.name] }}
     steps:
       - uses: actions/checkout@v7
       - name: Install toolchain from rust-toolchain.toml
@@ -48,5 +47,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: lince-${{ matrix.name }}-${{ github.sha }}
-          path: target/release/${{ matrix.exe }}
+          path: target/release/${{ matrix.name == 'windows' && 'lince.exe' || 'lince' }}
           if-no-files-found: error
