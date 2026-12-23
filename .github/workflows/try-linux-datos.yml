@@ -69,10 +69,31 @@ jobs:
       - name: 50,000 folders
         run: |
           sysctl fs.inotify
-          bin=$(ls target/x86_64-unknown-linux-musl/release/deps/lince_source_files-* | grep -v '\.d$' | head -1)
+          bin=$(find target/x86_64-unknown-linux-musl/release -type f -executable -name 'lince_source_files-*' | head -1)
           sudo mkdir -p /mnt/t && sudo TMPDIR=/mnt/t $bin --ignored --nocapture measure_fifty
       - name: Apps of a desktop
         run: |
           sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends nautilus gedit gnome-calculator vim htop yaru-theme-icon adwaita-icon-theme shared-mime-info xdg-utils dbus-x11 xvfb > /dev/null
           export LANG=es_CL.UTF-8 XDG_CURRENT_DESKTOP=ubuntu:GNOME
           cargo run --release --target x86_64-unknown-linux-musl -p lince-source-apps --example list
+          mkdir shots && cargo test --release --target x86_64-unknown-linux-musl -p lince-ui icons_of_this_desktop -- --ignored --nocapture
+      - name: Open and reveal on a desktop bus
+        run: |
+          sudo apt-get install -qy --no-install-recommends xdotool imagemagick x11-apps > /dev/null
+          cargo build --release --target x86_64-unknown-linux-musl -p lince-source-apps --examples
+          run=$(find target/x86_64-unknown-linux-musl/release -type f -executable -name 'run*' | head -1)
+          echo hello > "/tmp/a ñ.txt"
+          cat > try-open.sh <<END
+          export LIBGL_ALWAYS_SOFTWARE=1
+          $run open "/tmp/a ñ.txt"; sleep 8
+          $run reveal "/tmp/a ñ.txt"; sleep 8
+          $run open /usr/share/applications/org.gnome.Calculator.desktop; sleep 8
+          xwininfo -root -tree | grep '"' | head -30
+          import -window root shots/open.png
+          END
+          xvfb-run -s "-screen 0 1400x1000x24" dbus-run-session -- bash try-open.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots
