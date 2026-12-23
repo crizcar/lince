@@ -38,6 +38,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE."""
 
+# Its packages leave the license out; this is LICENSE-MIT.txt of the repository.
+OBJC2 = "https://github.com/madsmtm/objc2"
+OBJC2_TEXT = "Copyright 2026 Mads Marquart\n\n" + MIT
+
 
 def cargo(*args):
     return subprocess.run(
@@ -81,6 +85,9 @@ def main():
         p = packages[key]
         files = texts(pathlib.Path(p["manifest_path"]).parent)
         title = f'{p["name"]} {p["version"]} ({p["license"]}) {p["repository"] or ""}'.rstrip()
+        if not files and p["repository"] == OBJC2 and "MIT" in p["license"]:
+            groups.setdefault(OBJC2_TEXT, []).append(title)
+            continue
         if not files:
             missing.append(title)
             continue

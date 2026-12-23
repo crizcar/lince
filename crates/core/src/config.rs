@@ -325,9 +325,9 @@ impl FromStr for Hotkey {
         for m in mods {
             match m.to_ascii_lowercase().as_str() {
                 "ctrl" | "control" => hk.ctrl = true,
-                "alt" => hk.alt = true,
+                "alt" | "option" => hk.alt = true,
                 "shift" => hk.shift = true,
-                "win" | "super" => hk.win = true,
+                "win" | "super" | "cmd" | "command" => hk.win = true,
                 other => return Err(format!("unknown modifier '{other}' in '{s}'")),
             }
         }
@@ -460,6 +460,9 @@ mod tests {
         assert!(hk.ctrl && hk.shift && !hk.alt);
         assert_eq!(hk.to_string(), "Ctrl+Shift+M");
         assert_eq!("Alt+Space".parse::<Hotkey>().unwrap().key, "Space");
+        // The names on a Mac keyboard.
+        let hk: Hotkey = "Cmd+Option+M".parse().unwrap();
+        assert!(hk.win && hk.alt && !hk.ctrl);
         assert!("M".parse::<Hotkey>().is_err());
         assert!("Hyper+M".parse::<Hotkey>().is_err());
     }

@@ -31,6 +31,8 @@ rustix.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { workspace = true, features = ["CFArray", "CFFileDescriptor", "CFRunLoop", "CFString", "CFDate"] }
+objc2-core-services = { workspace = true, features = ["FSEvents"] }
 
 [lints]
 workspace = true
