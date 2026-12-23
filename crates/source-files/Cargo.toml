@@ -13,7 +13,7 @@ lince-core.workspace = true
 memchr.workspace = true
 parking_lot.workspace = true
 
-[dependencies.windows]
+[target.'cfg(windows)'.dependencies.windows]
 workspace = true
 features = [
   "Win32_Foundation",
@@ -24,6 +24,13 @@ features = [
   "Win32_System_ProcessStatus",
   "Win32_System_Threading",
 ]
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+
+[target.'cfg(target_os = "macos")'.dependencies]
 
 [lints]
 workspace = true

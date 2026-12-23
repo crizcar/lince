@@ -51,9 +51,10 @@ use crate::keys::{Command, Ctx, Mods, map_key};
 use crate::layout::{
     Content, Layout, m, move_selection, page_selection, place, to_dip, to_px, within_search_strip,
 };
-use crate::render::{Factories, Frame, Gfx, icon_key};
+use crate::model::icon_key;
+use crate::platform::render::{Factories, Frame, Gfx};
+use crate::platform::sys::{self, DpiScope};
 use crate::search::SearchWorker;
-use crate::sys::{self, DpiScope};
 use crate::text::{TextBuffer, Utf16Decoder, paste_text};
 use crate::theme::{DEFAULT_ACCENT, Palette, Rgba};
 use crate::{LauncherHost, LauncherOptions};

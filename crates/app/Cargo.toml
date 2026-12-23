@@ -16,7 +16,7 @@ lince-ui.workspace = true
 lince-screen.workspace = true
 parking_lot.workspace = true
 
-[dependencies.windows]
+[target.'cfg(windows)'.dependencies.windows]
 workspace = true
 features = [
   "Win32_Foundation",
@@ -39,6 +39,10 @@ features = [
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+
+[target.'cfg(target_os = "macos")'.dependencies]
 
 [lints]
 workspace = true

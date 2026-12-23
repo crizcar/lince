@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
 
-/// Show the launcher (posted by a second `lince.exe` launch).
+/// Posted by a second `lince.exe`: `wparam` is a [`crate::Remote`] code.
 pub const WM_APP_SHOW: u32 = WM_APP + 1;
 /// Tray icon callback message.
 pub const WM_APP_TRAY: u32 = WM_APP + 2;

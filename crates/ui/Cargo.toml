@@ -12,7 +12,7 @@ publish.workspace = true
 lince-core.workspace = true
 parking_lot.workspace = true
 
-[dependencies.windows]
+[target.'cfg(windows)'.dependencies.windows]
 workspace = true
 features = [
   "Foundation_Numerics",
@@ -38,6 +38,10 @@ features = [
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+
+[target.'cfg(target_os = "macos")'.dependencies]
 
 [lints]
 workspace = true

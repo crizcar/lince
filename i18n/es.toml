@@ -25,6 +25,7 @@ index_open = "La búsqueda de archivos no pudo abrir la unidad {volume}: (error 
 index_mft = "La búsqueda de archivos no pudo leer la unidad {volume}: (error {code})."
 index_journal = "La búsqueda de archivos perdió el rastro de los cambios en la unidad {volume}: (error {code}). Reconstruye el índice de archivos desde el menú de la bandeja."
 index_stale = "No se siguen los cambios de la unidad {volume}:. Los archivos nuevos o renombrados pueden no aparecer hasta que reconstruyas el índice de archivos desde el menú de la bandeja."
+index_folder = "La búsqueda de archivos no pudo leer tu carpeta (error {code})."
 
 [tray]
 tooltip = "lince"
@@ -39,6 +40,7 @@ reload = "Recargar configuración"
 autostart = "Iniciar con Windows"
 loading_apps = "Cargando apps…"
 indexing_volume = "Indexando {volume}:"
+indexing_count = "Indexando archivos… van {count}"
 indexing_progress = "Indexando {volume}: {percent} %"
 
 [launcher]

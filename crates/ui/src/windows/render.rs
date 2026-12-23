@@ -37,6 +37,7 @@ use windows::core::{BOOL, HSTRING, Result, w};
 use crate::icons::Pixels;
 use crate::layout::{Layout, caret_width, kind_column_width, m};
 use crate::lru::Lru;
+use crate::model::{icon_key, kind_index};
 use crate::text::TextBuffer;
 use crate::theme::{Palette, Rgba};
 
@@ -936,26 +937,6 @@ fn utf16_ranges(s: &str, ranges: &[Range<usize>]) -> Vec<(u32, u32)> {
             (a < b).then(|| (at[a], at[b] - at[a]))
         })
         .collect()
-}
-
-/// Index into `LauncherOptions::kind_labels`.
-pub fn kind_index(k: Kind) -> usize {
-    match k {
-        Kind::App => 0,
-        Kind::File => 1,
-        Kind::Folder => 2,
-    }
-}
-
-/// What to hand the shell to get a hit's icon.
-pub fn icon_key(hit: &Hit) -> String {
-    match &hit.action {
-        lince_core::Action::LaunchAumid(id) => format!("shell:AppsFolder\\{id}"),
-        a => a
-            .path()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_default(),
-    }
 }
 
 #[cfg(test)]

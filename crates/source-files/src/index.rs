@@ -463,6 +463,13 @@ impl VolumeIndex {
         std::str::from_utf8(self.slot_name(self.entries.get(0))).unwrap_or("")
     }
 
+    /// Path of the root folder, e.g. `C:\` or `/home/me/`.
+    pub fn root_path(&self) -> String {
+        let mut p = String::new();
+        self.full_path(0, &mut p);
+        p
+    }
+
     /// Number of blob entries (0 before [`VolumeIndex::shrink_to_fit`]).
     #[inline]
     fn base_len(&self) -> usize {
@@ -878,7 +885,7 @@ impl VolumeIndex {
             .filter(|p| !p.is_empty())
             .map(|p| Exclusion {
                 prefix: p.clone(),
-                name: p.rsplit('\\').next().unwrap_or(p).to_string(),
+                name: p.rsplit(['\\', '/']).next().unwrap_or(p).to_string(),
             })
             .collect();
     }
@@ -898,7 +905,9 @@ impl VolumeIndex {
         self.excludes.iter().any(|ex| {
             lowers_to(name.as_bytes(), &ex.name)
                 && self.full_path(p, &mut path)
-                && format!("{}\\{name}", path.trim_end_matches('\\')).to_lowercase() == ex.prefix
+                && format!("{}{}{name}", path.trim_end_matches(self.sep()), self.sep())
+                    .to_lowercase()
+                    == ex.prefix
         })
     }
 
@@ -1159,9 +1168,10 @@ impl VolumeIndex {
             }
         }
         out.clear();
-        out.push_str(self.root_name());
+        let sep = self.sep();
+        out.push_str(self.root_name().trim_end_matches(sep));
         if n == 0 {
-            out.push('\\');
+            out.push(sep);
             return true;
         }
         for &c in overflow
@@ -1169,10 +1179,41 @@ impl VolumeIndex {
             .rev()
             .chain(chain[..n.min(chain.len())].iter().rev())
         {
-            out.push('\\');
+            out.push(sep);
             out.push_str(self.name(c as usize));
         }
         true
+    }
+
+    /// What separates the parts of a path: a root like `/home/me` says `/`,
+    /// one like `C:` says `\`.
+    fn sep(&self) -> char {
+        if self.root_name().starts_with('/') {
+            '/'
+        } else {
+            '\\'
+        }
+    }
+
+    /// Every live entry but the root: its record, its handle and the handle
+    /// of its parent (`None` if that is not indexed).
+    #[cfg_attr(windows, allow(dead_code))]
+    pub fn for_each(&self, f: &mut dyn FnMut(u32, usize, Option<usize>)) {
+        if let RecordMap::Dense(_) = self.map {
+            for r in 0..self.map.len() {
+                if let Some(slot) = self.map.get(r).filter(|&s| s != 0) {
+                    f(r as u32, slot, self.parent_handle(slot));
+                }
+            }
+            return;
+        }
+        self.for_each_merged(&self.loose_by_record(), &mut |record, from| {
+            let h = match from {
+                Ok((_, i)) => i + 1,
+                Err(slot) => self.loose_handle(slot),
+            };
+            f(record, h, self.parent_handle(h));
+        });
     }
 
     /// Path of the folder containing entry `h` (`C:\` for top-level items).

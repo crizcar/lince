@@ -28,13 +28,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
-use crate::autostart;
+use crate::Remote;
 use crate::config_io::{self, Paths};
 use crate::host::{Host, SharedUsage};
-use crate::hotkeys;
-use crate::notify::Notifier;
-use crate::tray::{self, MenuItem, Severity, Tray};
-use crate::win::{
+use crate::notify::{Notifier, Severity};
+use crate::platform::autostart;
+use crate::platform::hotkeys;
+use crate::platform::tray::{self, MenuItem, Tray};
+use crate::platform::win::{
     MAIN_CLASS, SendHwnd, WM_APP_APPS_LOADED, WM_APP_INDEX, WM_APP_NOTIFY, WM_APP_SHOW,
     WM_APP_TRAY, index_msg, wide,
 };
@@ -93,11 +94,14 @@ struct Registered {
 }
 
 /// Run lince until the user exits. Returns the process exit code.
-pub fn run() -> i32 {
+///
+/// `first` is what the command line asked for; it is done once the message
+/// loop starts.
+pub fn run(first: Option<Remote>) -> i32 {
     let paths = Paths::resolve();
     let loaded = config_io::load_config(&paths.config);
     let config = loaded.config;
-    let lang = config_io::language_code(&config.language, config_io::system_locale);
+    let lang = config_io::language_code(&config.language, crate::platform::system_locale);
     let i18n = Arc::new(I18n::new(&lang));
 
     let hwnd = match create_main_window() {
@@ -108,7 +112,7 @@ pub fn run() -> i32 {
         }
     };
     let send = SendHwnd::new(hwnd);
-    let notifier = Arc::new(Notifier::new(send));
+    let notifier = Arc::new(Notifier::new(move || send.post(WM_APP_NOTIFY, 0, 0)));
 
     let tray = Tray::new(hwnd, i18n.t("tray.loading_apps"));
     tray.add();
@@ -204,6 +208,9 @@ pub fn run() -> i32 {
     });
     APP.with(|a| *a.borrow_mut() = Some(app));
 
+    if let Some(first) = first {
+        send.post(WM_APP_SHOW, first as usize, 0);
+    }
     message_loop();
 
     // Normally WM_DESTROY already did this; covers a WM_QUIT from elsewhere.
@@ -243,6 +250,7 @@ fn start_files(
     let failed = failed.clone();
     let i18n = i18n.clone();
     let opts = FileIndexOptions {
+        roots: Vec::new(),
         exclude: config.files.exclude.clone(),
         cache_dir: Some(paths.index_cache.clone()),
         as_user: Some(user_token_guard),
@@ -298,9 +306,9 @@ fn index_error_text(i18n: &I18n, error: &IndexError, admin: bool) -> String {
 /// apps are searchable at once and the shell is enumerated afterwards to
 /// refresh them; without one the first enumeration is waited for.
 /// Lets the file index read and write its cache as the desktop user, not as
-/// the elevated administrator (see [`crate::as_user`]).
+/// the elevated administrator (see [`crate::platform::as_user`]).
 fn user_token_guard() -> std::io::Result<Box<dyn std::any::Any>> {
-    crate::as_user::AsUser::begin().map(|g| Box::new(g) as Box<dyn std::any::Any>)
+    crate::platform::as_user::AsUser::begin().map(|g| Box::new(g) as Box<dyn std::any::Any>)
 }
 
 fn spawn_app_loader(
@@ -572,20 +580,18 @@ impl App {
                 self.schedule_idle_trim();
                 match wparam.0 as i32 {
                     hotkeys::ID_LAUNCHER => self.toggle_launcher(),
-                    hotkeys::ID_SCREEN => {
-                        if let Some(screen) = &self.screen {
-                            if let Some(l) =
-                                self.launcher.borrow().as_ref().filter(|l| l.is_visible())
-                            {
-                                l.hide();
-                            }
-                            screen.trigger();
-                        }
-                    }
+                    hotkeys::ID_SCREEN => self.trigger_screen(),
                     _ => {}
                 }
             }
-            WM_APP_SHOW => self.show_launcher(),
+            WM_APP_SHOW => {
+                self.schedule_idle_trim();
+                match Remote::from_code(wparam.0) {
+                    Some(Remote::Toggle) => self.toggle_launcher(),
+                    Some(Remote::Screen) => self.trigger_screen(),
+                    _ => self.show_launcher(),
+                }
+            }
             // Mouse moves over the icon arrive here too: they are not activity.
             WM_APP_TRAY => match (lparam.0 as u32) & 0xFFFF {
                 NIN_SELECT | tray::NIN_KEYSELECT => self.show_launcher(),
@@ -684,6 +690,15 @@ impl App {
         }
         if let Some(l) = self.launcher.borrow().as_ref() {
             l.show();
+        }
+    }
+
+    fn trigger_screen(&self) {
+        if let Some(screen) = &self.screen {
+            if let Some(l) = self.launcher.borrow().as_ref().filter(|l| l.is_visible()) {
+                l.hide();
+            }
+            screen.trigger();
         }
     }
 
@@ -884,7 +899,7 @@ impl App {
 
         // Strings are looked up from the loaded table, so a new language
         // only shows up after a restart: say so instead of ignoring it.
-        let new_lang = config_io::language_code(&config.language, config_io::system_locale);
+        let new_lang = config_io::language_code(&config.language, crate::platform::system_locale);
         let key = if I18n::new(&new_lang).lang() != self.i18n.lang() {
             "app.config_reloaded_language"
         } else {

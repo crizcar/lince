@@ -11,7 +11,7 @@ publish.workspace = true
 [dependencies]
 lince-core.workspace = true
 
-[dependencies.windows]
+[target.'cfg(windows)'.dependencies.windows]
 workspace = true
 features = [
   "Foundation_Numerics",
@@ -34,6 +34,10 @@ features = [
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_WindowsAndMessaging",
 ]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+
+[target.'cfg(target_os = "macos")'.dependencies]
 
 [lints]
 workspace = true

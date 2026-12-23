@@ -41,7 +41,7 @@ const SELECT: usize = 8;
 /// Where the blob lives.
 pub(super) enum Bytes {
     /// A read-only view of a private temporary file.
-    #[cfg(windows)]
+    #[cfg(any(windows, unix))]
     Mapped(map::View),
     /// Fallback when no private file can be had (and on other systems).
     Heap(Vec<u8>),
@@ -52,7 +52,7 @@ impl std::ops::Deref for Bytes {
     #[inline]
     fn deref(&self) -> &[u8] {
         match self {
-            #[cfg(windows)]
+            #[cfg(any(windows, unix))]
             Bytes::Mapped(v) => v,
             Bytes::Heap(v) => v,
         }
@@ -61,7 +61,7 @@ impl std::ops::Deref for Bytes {
 
 /// A blob being written: fill it through [`Write`], then [`Staging::finish`].
 pub(super) enum Staging {
-    #[cfg(windows)]
+    #[cfg(any(windows, unix))]
     File(io::BufWriter<std::fs::File>),
     Heap(Vec<u8>),
 }
@@ -69,7 +69,7 @@ pub(super) enum Staging {
 impl Staging {
     /// A private file, or memory if none can be created.
     pub(super) fn new(len: usize) -> Staging {
-        #[cfg(windows)]
+        #[cfg(any(windows, unix))]
         match map::private_file() {
             Ok(f) => return Staging::File(io::BufWriter::with_capacity(64 * 1024, f)),
             Err(e) => eprintln!("lince-source-files: index kept in memory, no private file: {e}"),
@@ -83,7 +83,7 @@ impl Staging {
 
     pub(super) fn finish(self) -> io::Result<Bytes> {
         match self {
-            #[cfg(windows)]
+            #[cfg(any(windows, unix))]
             Staging::File(w) => {
                 let file = w.into_inner().map_err(|e| e.into_error())?;
                 Ok(Bytes::Mapped(map::View::new(file)?))
@@ -96,14 +96,14 @@ impl Staging {
 impl Write for Staging {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         match self {
-            #[cfg(windows)]
+            #[cfg(any(windows, unix))]
             Staging::File(w) => w.write(buf),
             Staging::Heap(v) => v.write(buf),
         }
     }
     fn flush(&mut self) -> io::Result<()> {
         match self {
-            #[cfg(windows)]
+            #[cfg(any(windows, unix))]
             Staging::File(w) => w.flush(),
             Staging::Heap(_) => Ok(()),
         }
@@ -252,6 +252,101 @@ mod map {
         fn drop(&mut self) {
             // SAFETY: `ptr` came from MapViewOfFile and is unmapped once.
             unsafe { UnmapViewOfFile(self.ptr) };
+        }
+    }
+}
+
+#[cfg(unix)]
+pub(crate) mod map {
+    //! A nameless private file, mapped read-only.
+
+    use std::fs::{self, File, OpenOptions};
+    use std::io;
+    use std::os::unix::fs::OpenOptionsExt;
+    use std::path::{Path, PathBuf};
+    use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use rustix::mm::{MapFlags, ProtFlags, mmap, munmap};
+
+    static FOLDER: OnceLock<PathBuf> = OnceLock::new();
+
+    /// Where private files go: lince's cache folder. The system's temporary
+    /// folder is often in memory, which would defeat the purpose.
+    pub(crate) fn set_folder(dir: &Path) {
+        let _ = FOLDER.set(dir.to_path_buf());
+    }
+
+    /// A new file only this user can open, already deleted: it goes away with
+    /// its last handle or mapping, even if lince is killed.
+    pub(in super::super) fn private_file() -> io::Result<File> {
+        static SERIAL: AtomicU32 = AtomicU32::new(0);
+        let dir = FOLDER.get().cloned().unwrap_or_else(std::env::temp_dir);
+        fs::create_dir_all(&dir)?;
+        let path = dir.join(format!(
+            ".index-{}-{}.tmp",
+            std::process::id(),
+            SERIAL.fetch_add(1, Ordering::Relaxed)
+        ));
+        // Left over from a lince with the same process id that was killed.
+        let _ = fs::remove_file(&path);
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)?;
+        fs::remove_file(&path)?;
+        Ok(file)
+    }
+
+    /// A read-only mapping of a whole [`private_file`].
+    pub(in super::super) struct View {
+        ptr: *const u8,
+        len: usize,
+    }
+
+    // SAFETY: the view is read-only and nothing else can reach the file.
+    unsafe impl Send for View {}
+    // SAFETY: as above, shared reads of immutable memory.
+    unsafe impl Sync for View {}
+
+    impl View {
+        pub(super) fn new(file: File) -> io::Result<View> {
+            let len = usize::try_from(file.metadata()?.len()).map_err(io::Error::other)?;
+            // SAFETY: a new mapping at an address of the system's choice; it
+            // stays valid after `file` is closed.
+            let ptr = unsafe {
+                mmap(
+                    std::ptr::null_mut(),
+                    len,
+                    ProtFlags::READ,
+                    MapFlags::PRIVATE,
+                    &file,
+                    0,
+                )
+            }?;
+            Ok(View {
+                ptr: ptr.cast(),
+                len,
+            })
+        }
+    }
+
+    impl std::ops::Deref for View {
+        type Target = [u8];
+        #[inline]
+        fn deref(&self) -> &[u8] {
+            // SAFETY: `ptr..ptr + len` is mapped for as long as `self` lives
+            // and never changes (the file has no name to open it by).
+            unsafe { std::slice::from_raw_parts(self.ptr, self.len) }
+        }
+    }
+
+    impl Drop for View {
+        fn drop(&mut self) {
+            // SAFETY: mapped in `new` with this length, unmapped once.
+            let _ = unsafe { munmap(self.ptr.cast_mut().cast(), self.len) };
         }
     }
 }
@@ -504,7 +599,7 @@ impl Base {
     /// Private memory held: the blob only if it could not be mapped.
     pub(super) fn heap_bytes(&self) -> usize {
         let blob = match &self.data {
-            #[cfg(windows)]
+            #[cfg(any(windows, unix))]
             Bytes::Mapped(_) => 0,
             Bytes::Heap(v) => v.capacity(),
         };

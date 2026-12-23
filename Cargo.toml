@@ -27,6 +27,26 @@ serde = { version = "1", features = ["derive"] }
 toml = "1.2"
 parking_lot = "0.13"
 
+# Linux and macOS. Only crates that need no C compiler or system headers, so
+# every system can be checked from any other.
+rustix = { version = "1.1", default-features = false, features = ["std", "event", "fs", "mm", "pipe"] }
+
+# Linux
+x11rb = "0.14"
+tiny-skia = "0.12"
+cosmic-text = "0.19"
+zbus = { version = "6", default-features = false }
+resvg = { version = "0.51", default-features = false }
+
+# macOS
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = "0.3"
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-core-services = "0.3"
+objc2-application-services = "0.3"
+
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "warn"
 

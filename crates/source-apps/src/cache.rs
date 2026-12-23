@@ -15,7 +15,7 @@
 //! One app per line. `%`, tab, line feed and carriage return inside a field
 //! are written as `%25`, `%09`, `%0A` and `%0D`; paths keep their backslashes.
 //! The stamp is the hexadecimal fingerprint of the machine the list was made
-//! on (see [`crate::stamp`]), or `-` if unknown.
+//! on (see [`crate::platform::stamp`]), or `-` if unknown.
 //! The count in the header catches a truncated file. Anything unexpected makes
 //! [`decode`] return `None`: a bad cache is simply ignored (and rewritten after
 //! the next enumeration), never repaired.

@@ -2,25 +2,43 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "v0.2", "v0.2/**"]
   pull_request:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo fmt --all -- --check
+
   check:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest, exe: lince.exe }
+          - { name: linux, os: ubuntu-24.04, exe: lince }
+          - { name: macos, os: macos-26, exe: lince }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - name: Format
-        run: cargo fmt --all -- --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
@@ -29,6 +47,6 @@ jobs:
         run: cargo build --release
       - uses: actions/upload-artifact@v7
         with:
-          name: lince-${{ github.sha }}
-          path: target/release/lince.exe
+          name: lince-${{ matrix.name }}-${{ github.sha }}
+          path: target/release/${{ matrix.exe }}
           if-no-files-found: error

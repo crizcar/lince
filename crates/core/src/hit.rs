@@ -32,7 +32,8 @@ impl Kind {
 /// What happens when the user activates a hit.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Action {
-    /// Run an executable or open a shortcut (`.lnk`), with optional arguments.
+    /// Run an executable or what stands for an app (a `.lnk`, a `.desktop`
+    /// file, an `.app` bundle), with optional arguments.
     Launch { path: PathBuf, args: Option<String> },
     /// Launch a packaged (Store/UWP) app by its AppUserModelID.
     LaunchAumid(String),
@@ -53,7 +54,13 @@ impl Action {
     pub fn key(&self) -> String {
         match self {
             Action::Launch { path, .. } | Action::OpenPath(path) => {
-                path.to_string_lossy().to_lowercase()
+                let path = path.to_string_lossy();
+                // Elsewhere `A` and `a` are different files.
+                if cfg!(windows) {
+                    path.to_lowercase()
+                } else {
+                    path.into_owned()
+                }
             }
             Action::LaunchAumid(id) => format!("aumid:{id}"),
         }

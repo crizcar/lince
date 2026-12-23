@@ -1,15 +1,21 @@
-//! Thread-safe queue of tray balloons. Any thread can push; the main window
-//! drains it on `WM_APP_NOTIFY` and shows them.
+//! Thread-safe queue of notifications. Any thread can push; the queue then
+//! wakes the main loop, which drains it and shows them.
 
 use std::collections::VecDeque;
 
 use parking_lot::Mutex;
 
-use crate::tray::Severity;
-use crate::win::{SendHwnd, WM_APP_NOTIFY};
+/// How serious a notification is. The order matters: when several balloons
+/// are merged into one, the highest severity wins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Severity {
+    Info,
+    Warning,
+    Error,
+}
 
 pub struct Notifier {
-    hwnd: SendHwnd,
+    wake: Box<dyn Fn() + Send + Sync>,
     queue: Mutex<VecDeque<(String, Severity)>>,
 }
 
@@ -17,9 +23,11 @@ pub struct Notifier {
 const MAX_QUEUED: usize = 8;
 
 impl Notifier {
-    pub fn new(hwnd: SendHwnd) -> Self {
+    /// `wake` is called from the pushing thread after each push; it must make
+    /// the main loop call [`Notifier::drain_merged`].
+    pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
         Notifier {
-            hwnd,
+            wake: Box::new(wake),
             queue: Mutex::new(VecDeque::new()),
         }
     }
@@ -33,7 +41,7 @@ impl Notifier {
             }
             q.push_back((text, severity));
         }
-        self.hwnd.post(WM_APP_NOTIFY, 0, 0);
+        (self.wake)();
     }
 
     pub fn drain(&self) -> Vec<(String, Severity)> {

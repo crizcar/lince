@@ -268,7 +268,7 @@ mod tests {
 
     #[test]
     fn packed_mask_unpacks_to_the_artwork() {
-        let raw: &[u8] = include_bytes!("lynx.mask");
+        let raw: &[u8] = include_bytes!("../lynx.mask");
         assert_eq!(raw.len(), MASK * MASK * 4);
         let planar: Vec<u8> = (0..4)
             .flat_map(|c| raw.iter().skip(c).step_by(4).copied())

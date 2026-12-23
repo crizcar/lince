@@ -15,21 +15,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::PCWSTR;
 
-use crate::win::{WM_APP_TRAY, copy_wide, ellipsize, wide};
+use crate::notify::Severity;
+use crate::platform::win::{WM_APP_TRAY, copy_wide, ellipsize, wide};
 
 const TRAY_ID: u32 = 1;
 
 /// `NIN_SELECT | NINF_KEY`: the icon was activated with the keyboard.
 pub const NIN_KEYSELECT: u32 = windows::Win32::UI::Shell::NIN_SELECT | 0x1;
-
-/// How serious a notification is. The order matters: when several balloons
-/// are merged into one, the highest severity wins.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Severity {
-    Info,
-    Warning,
-    Error,
-}
 
 pub struct Tray {
     hwnd: HWND,
@@ -45,7 +37,7 @@ impl Tray {
         let look = Self::current_look(hwnd);
         Tray {
             hwnd,
-            icon: RefCell::new(crate::icon::create_icon(look.0, look.1)),
+            icon: RefCell::new(crate::platform::icon::create_icon(look.0, look.1)),
             look: Cell::new(look),
             tip: RefCell::new(tip.to_string()),
         }
@@ -53,8 +45,8 @@ impl Tray {
 
     fn current_look(hwnd: HWND) -> (u32, bool) {
         (
-            crate::icon::tray_icon_size(hwnd),
-            crate::icon::taskbar_is_dark(),
+            crate::platform::icon::tray_icon_size(hwnd),
+            crate::platform::icon::taskbar_is_dark(),
         )
     }
 
@@ -68,7 +60,7 @@ impl Tray {
             return false;
         }
         // On failure keep the old icon and try again at the next change.
-        let Some(new) = crate::icon::create_icon(look.0, look.1) else {
+        let Some(new) = crate::platform::icon::create_icon(look.0, look.1) else {
             return false;
         };
         self.look.set(look);

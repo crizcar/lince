@@ -58,6 +58,9 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     pack_mask();
 
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
     if env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {
         println!("cargo:warning=lince: manifest is only embedded with the MSVC linker");
         return;

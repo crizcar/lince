@@ -840,7 +840,7 @@ mod tests {
         /// Close without picking, as Esc does.
         fn close(&self, r: ScanResult) {
             drop(r);
-            crate::compact_heaps();
+            crate::platform::compact_heaps();
             std::thread::sleep(Duration::from_millis(100));
             let mut msg = MSG::default();
             // SAFETY: drains this thread's queue into a local.

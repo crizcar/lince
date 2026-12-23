@@ -168,6 +168,19 @@ pub(crate) fn build(raw: Vec<RawApp>) -> Vec<App> {
     apps
 }
 
+/// How an app is started: by its Apps folder name on Windows, elsewhere by the
+/// path of its `.desktop` file or `.app` bundle, which is its id.
+fn launch_action(id: &str) -> Action {
+    if cfg!(windows) {
+        Action::LaunchAumid(id.to_string())
+    } else {
+        Action::Launch {
+            path: id.into(),
+            args: None,
+        }
+    }
+}
+
 /// Scores `apps` against `query` and pushes the best `limit` hits.
 /// `packaged_label` is the subtitle of Store apps (see [`App::subtitle`]).
 pub(crate) fn search(
@@ -212,12 +225,13 @@ pub(crate) fn search(
             subtitle: app.subtitle(packaged_label).to_string(),
             score: score + Kind::App.weight(),
             matched: scorer.matched(&app.name),
-            action: Action::LaunchAumid(app.id.to_string()),
+            action: launch_action(&app.id),
         }
     }));
 }
 
 /// `{GUID}\rest` -> (`GUID` without braces, `rest`).
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn split_known_folder(id: &str) -> Option<(&str, &str)> {
     let rest = id.strip_prefix('{')?;
     let (guid, rest) = rest.split_once('}')?;
@@ -225,11 +239,12 @@ pub(crate) fn split_known_folder(id: &str) -> Option<(&str, &str)> {
     (guid.len() == 36 && !rest.is_empty()).then_some((guid, rest))
 }
 
-/// `C:\...`, `C:/...` or a UNC path.
+/// `C:\...`, `C:/...`, a UNC path or `/...`.
 pub(crate) fn is_absolute_path(s: &str) -> bool {
     let b = s.as_bytes();
     (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/'))
         || s.starts_with("\\\\")
+        || (!cfg!(windows) && s.starts_with('/'))
 }
 
 fn file_name(path: &str) -> &str {

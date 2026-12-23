@@ -9,7 +9,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
-use crate::win::{MAIN_CLASS, WM_APP_SHOW, wide};
+use crate::Remote;
+use crate::platform::win::{MAIN_CLASS, WM_APP_SHOW, wide};
 
 /// Held for the life of the process; the mutex is released on drop/exit.
 pub struct Guard(HANDLE);
@@ -50,8 +51,8 @@ pub fn acquire() -> Instance {
     }
 }
 
-/// Ask the running instance to show its launcher. Returns whether it was found.
-pub fn signal_running() -> bool {
+/// Ask the running instance to do `what`. Returns whether it was found.
+pub fn signal_running(what: Remote) -> bool {
     let class = wide(MAIN_CLASS);
     // SAFETY: class is NUL-terminated and outlives the call.
     match unsafe { FindWindowW(PCWSTR(class.as_ptr()), PCWSTR::null()) } {
@@ -69,7 +70,8 @@ pub fn signal_running() -> bool {
             }
             // SAFETY: posting to another process's window is allowed; it
             // whitelisted this message with ChangeWindowMessageFilterEx.
-            unsafe { PostMessageW(Some(hwnd), WM_APP_SHOW, WPARAM(0), LPARAM(0)) }.is_ok()
+            unsafe { PostMessageW(Some(hwnd), WM_APP_SHOW, WPARAM(what as usize), LPARAM(0)) }
+                .is_ok()
         }
         _ => false,
     }

@@ -1,4 +1,4 @@
-//! Versioned user configuration (`%APPDATA%\lince\config.toml`).
+//! Versioned user configuration (`config.toml`).
 //!
 //! Rules for contributors:
 //! - New fields need a `#[serde(default)]`-compatible default, so old files
@@ -27,7 +27,7 @@ pub const MIN_ALPHABET_LEN: usize = 2;
 #[serde(default)]
 pub struct Config {
     pub version: u32,
-    /// `"auto"` (follow Windows), `"en"` or `"es"`.
+    /// `"auto"` (follow the system), `"en"` or `"es"`.
     pub language: String,
     pub hotkeys: Hotkeys,
     pub launcher: LauncherConfig,
@@ -56,6 +56,10 @@ pub struct LauncherConfig {
 #[serde(default)]
 pub struct FilesConfig {
     pub enabled: bool,
+    /// Folders to index, `~` is the home folder. Not used on Windows, where
+    /// every NTFS drive is indexed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub roots: Vec<String>,
     /// Path prefixes to leave out of results (case-insensitive).
     pub exclude: Vec<String>,
 }
@@ -100,13 +104,25 @@ impl Default for LauncherConfig {
 
 impl Default for FilesConfig {
     fn default() -> Self {
+        let (roots, exclude): (&[&str], &[&str]) = if cfg!(windows) {
+            (
+                &[],
+                &[
+                    "C:\\Windows\\WinSxS",
+                    "C:\\$Recycle.Bin",
+                    "C:\\System Volume Information",
+                ],
+            )
+        } else if cfg!(target_os = "macos") {
+            (&["~"], &["~/Library", "~/.Trash", "~/.cache"])
+        } else {
+            (&["~"], &["~/.cache", "~/.local/share/Trash"])
+        };
+        let own = |v: &[&str]| v.iter().map(|s| s.to_string()).collect();
         FilesConfig {
             enabled: true,
-            exclude: vec![
-                "C:\\Windows\\WinSxS".into(),
-                "C:\\$Recycle.Bin".into(),
-                "C:\\System Volume Information".into(),
-            ],
+            roots: own(roots),
+            exclude: own(exclude),
         }
     }
 }

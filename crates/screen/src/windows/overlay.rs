@@ -1166,7 +1166,7 @@ mod tests {
                 say("after first key");
                 drop(ov);
                 say("closed");
-                crate::compact_heaps();
+                crate::platform::compact_heaps();
                 say("closed + compact");
             };
             run(false); // warm up: DLLs, font cache

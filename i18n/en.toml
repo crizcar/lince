@@ -25,6 +25,7 @@ index_open = "File search could not open drive {volume}: (error {code})."
 index_mft = "File search could not read drive {volume}: (error {code})."
 index_journal = "File search lost track of changes on drive {volume}: (error {code}). Rebuild the file index from the tray menu."
 index_stale = "Changes on drive {volume}: are not tracked. New or renamed files may not show up until you rebuild the file index from the tray menu."
+index_folder = "File search could not read your folder (error {code})."
 
 [tray]
 tooltip = "lince"
@@ -39,6 +40,7 @@ reload = "Reload configuration"
 autostart = "Start with Windows"
 loading_apps = "Loading apps…"
 indexing_volume = "Indexing {volume}:"
+indexing_count = "Indexing files… {count} so far"
 indexing_progress = "Indexing {volume}: {percent} %"
 
 [launcher]

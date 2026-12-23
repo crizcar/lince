@@ -8,8 +8,7 @@ use lince_core::{Activation, Cancel, Hit, I18n, Query, SourceRegistry, UsageStor
 use lince_source_files::{FileSource, IndexState};
 use parking_lot::{Mutex, RwLock};
 
-use crate::notify::Notifier;
-use crate::tray::Severity;
+use crate::notify::{Notifier, Severity};
 
 /// Usage stats shared by the UI thread and the search worker. The lock is
 /// only held to swap or copy the inner `Arc`: a search keeps its own

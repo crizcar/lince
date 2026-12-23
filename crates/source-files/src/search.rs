@@ -30,11 +30,18 @@ fn non_prefix_max() -> u32 {
     SUBSTRING_MAX + Kind::Folder.weight().max(Kind::File.weight())
 }
 
-/// Normalize exclude prefixes: lowercase, `/` -> `\`, no trailing `\`.
+/// Normalize exclude prefixes: lowercase, no trailing separator, and `\` as the
+/// separator except in absolute Unix paths (`/home/me`).
 pub fn normalize_excludes(raw: &[String]) -> Vec<String> {
     raw.iter()
-        .map(|p| p.trim().replace('/', "\\").to_lowercase())
-        .map(|p| p.trim_end_matches('\\').to_string())
+        .map(|p| p.trim().to_lowercase())
+        .map(|p| {
+            if p.starts_with('/') {
+                p.trim_end_matches('/').to_string()
+            } else {
+                p.replace('/', "\\").trim_end_matches('\\').to_string()
+            }
+        })
         .filter(|p| !p.is_empty())
         .collect()
 }
@@ -64,10 +71,11 @@ pub fn volume_excludes(root: &str, user: &[String]) -> Vec<String> {
 }
 
 /// `true` if `lower_path` is one of `prefixes` or lies inside one.
-fn is_excluded(lower_path: &str, prefixes: &[String]) -> bool {
+pub(crate) fn is_excluded(lower_path: &str, prefixes: &[String]) -> bool {
     prefixes.iter().any(|p| {
+        let sep = if p.starts_with('/') { b'/' } else { b'\\' };
         lower_path.starts_with(p.as_str())
-            && matches!(lower_path.as_bytes().get(p.len()), None | Some(b'\\'))
+            && lower_path.as_bytes().get(p.len()).is_none_or(|&b| b == sep)
     })
 }
 
@@ -1189,6 +1197,7 @@ mod tests {
         let _ = unsafe { EmptyWorkingSet(GetCurrentProcess()) };
     }
 
+    #[cfg(windows)]
     const BENCH_QUERIES: [&str; 20] = [
         "a",
         "e",

@@ -36,7 +36,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BSTR, Interface, PCWSTR};
 
-use crate::com::{ComGuard, take_pwstr, wide};
+use crate::platform::com::{ComGuard, take_pwstr, wide};
 
 /// Prefix that turns an AUMID (or any Apps folder id) into a launchable name.
 const APPS_FOLDER: &str = "shell:AppsFolder";
@@ -277,7 +277,7 @@ fn aumid_target(id: &str) -> Option<String> {
     };
     from_link
         .filter(|t| crate::catalog::is_absolute_path(t))
-        .or_else(|| crate::enumerate::resolve_path_id(id))
+        .or_else(|| crate::platform::enumerate::resolve_path_id(id))
 }
 
 fn reveal(action: &Action) -> Result<(), LaunchError> {

@@ -20,10 +20,18 @@ use parking_lot::RwLock;
 
 mod cache;
 mod catalog;
-mod com;
-mod enumerate;
-pub mod launch;
-mod stamp;
+#[cfg(windows)]
+#[path = "windows/mod.rs"]
+mod platform;
+#[cfg(target_os = "linux")]
+#[path = "linux/mod.rs"]
+mod platform;
+#[cfg(target_os = "macos")]
+#[path = "macos/mod.rs"]
+mod platform;
+
+pub use platform::launch;
+use platform::{enumerate, stamp};
 
 use catalog::App;
 

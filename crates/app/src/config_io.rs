@@ -1,11 +1,12 @@
 //! Where lince keeps its files, and loading/saving them.
 //!
-//! - `%APPDATA%\lince\config.toml`: user settings (roams).
-//! - `%LOCALAPPDATA%\lince\usage.toml`: what the user opens (machine-local).
-//! - `%LOCALAPPDATA%\lince\apps.cache`: the last app catalog, so the next
-//!   start does not wait for the shell (machine-local, disposable).
-//! - `%LOCALAPPDATA%\lince\cache\`: file index snapshots for fast startup
-//!   (machine-local, disposable).
+//! | | Windows | Linux | macOS |
+//! |---|---|---|---|
+//! | `config.toml`: settings | `%APPDATA%\lince` | `~/.config/lince` | `~/Library/Application Support/lince` |
+//! | `usage.toml`: what the user opens | `%LOCALAPPDATA%\lince` | `~/.local/state/lince` | same |
+//! | `apps.cache`, `cache/`: disposable | `%LOCALAPPDATA%\lince` | `~/.cache/lince` | `~/Library/Caches/lince` |
+//!
+//! On Linux the `XDG_*_HOME` variables are honored.
 
 use std::fs;
 use std::io::{self, Write};
@@ -22,6 +23,7 @@ pub struct Paths {
 }
 
 impl Paths {
+    #[cfg(windows)]
     pub fn resolve() -> Paths {
         let fallback = || {
             std::env::current_exe()
@@ -40,6 +42,57 @@ impl Paths {
             usage: local.join("lince").join("usage.toml"),
             apps_cache: local.join("lince").join("apps.cache"),
             index_cache: local.join("lince").join("cache"),
+        }
+    }
+
+    #[cfg(unix)]
+    pub fn resolve() -> Paths {
+        let home = home();
+        let (config, state, cache) = if cfg!(target_os = "macos") {
+            let support = home.join("Library/Application Support");
+            (support.clone(), support, home.join("Library/Caches"))
+        } else {
+            // The specification says to ignore relative paths.
+            let xdg = |var: &str, default: &str| {
+                std::env::var_os(var)
+                    .map(PathBuf::from)
+                    .filter(|p| p.is_absolute())
+                    .unwrap_or_else(|| home.join(default))
+            };
+            (
+                xdg("XDG_CONFIG_HOME", ".config"),
+                xdg("XDG_STATE_HOME", ".local/state"),
+                xdg("XDG_CACHE_HOME", ".cache"),
+            )
+        };
+        Paths {
+            config: config.join("lince/config.toml"),
+            usage: state.join("lince/usage.toml"),
+            apps_cache: cache.join("lince/apps.cache"),
+            index_cache: cache.join("lince/index"),
+        }
+    }
+}
+
+/// The user's home folder.
+#[cfg(unix)]
+pub fn home() -> PathBuf {
+    std::env::home_dir().unwrap_or_else(|| PathBuf::from("/"))
+}
+
+/// Acting as the desktop user, which only an elevated lince (Windows) has to
+/// do on purpose.
+mod user {
+    #[cfg(windows)]
+    pub use crate::platform::as_user::AsUser;
+
+    #[cfg(unix)]
+    pub struct AsUser;
+
+    #[cfg(unix)]
+    impl AsUser {
+        pub fn begin() -> std::io::Result<AsUser> {
+            Ok(AsUser)
         }
     }
 }
@@ -63,12 +116,12 @@ pub fn parse_config(text: &str) -> Result<lince_core::config::Loaded, String> {
 }
 
 /// Read a file from the user's profile as the desktop user (see
-/// [`crate::as_user`]). The flag is false when lince is elevated and had to
+/// [`user`]). The flag is false when lince is elevated and had to
 /// read with its own token (no shell yet, e.g. right at logon): then the
 /// path may have been redirected to a file the user cannot read, so callers
 /// must not show its contents.
 fn read_user_file(path: &Path) -> (io::Result<String>, bool) {
-    match crate::as_user::AsUser::begin() {
+    match user::AsUser::begin() {
         Ok(_user) => (fs::read_to_string(path), true),
         Err(_) => (fs::read_to_string(path), false),
     }
@@ -174,7 +227,7 @@ fn back_up_corrupt(path: &Path, as_user: bool) -> UsageIssue {
     // Same rule as `write_atomic`: never touch the user's folder with an
     // elevated token. Without the user's identity the file is left alone.
     let renamed = if as_user {
-        crate::as_user::AsUser::begin().and_then(|_user| fs::rename(path, &backup))
+        user::AsUser::begin().and_then(|_user| fs::rename(path, &backup))
     } else {
         Err(io::Error::other("no desktop user to act as"))
     };
@@ -210,7 +263,7 @@ const APPS_CACHE_MAX_BYTES: u64 = 4 << 20;
 /// redirected): the cache is disposable, so on any doubt it is just ignored
 /// and the catalog is enumerated instead.
 pub fn load_apps_cache(path: &Path) -> Option<String> {
-    let _user = crate::as_user::AsUser::begin().ok()?;
+    let _user = user::AsUser::begin().ok()?;
     if fs::metadata(path).ok()?.len() > APPS_CACHE_MAX_BYTES {
         return None;
     }
@@ -227,10 +280,10 @@ pub fn save_apps_cache(path: &Path, text: &str) {
 /// The data is flushed to disk before the rename: otherwise a power cut could
 /// leave the rename done but the contents still empty.
 ///
-/// Runs as the non-elevated desktop user (see [`crate::as_user`]): the
+/// Runs as the non-elevated desktop user (see [`user`]): the
 /// target lives in a folder any program of the user can tamper with.
 pub fn write_atomic(path: &Path, contents: &str) -> io::Result<()> {
-    let _user = crate::as_user::AsUser::begin()?;
+    let _user = user::AsUser::begin()?;
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
@@ -247,7 +300,7 @@ pub fn write_atomic(path: &Path, contents: &str) -> io::Result<()> {
     fs::rename(&tmp, path)
 }
 
-/// The UI language code: the configured one, or the Windows locale for `"auto"`.
+/// The UI language code: the configured one, or the system's for `"auto"`.
 pub fn language_code(setting: &str, system_locale: impl FnOnce() -> Option<String>) -> String {
     let setting = setting.trim();
     if setting.is_empty() || setting.eq_ignore_ascii_case("auto") {
@@ -255,19 +308,6 @@ pub fn language_code(setting: &str, system_locale: impl FnOnce() -> Option<Strin
     } else {
         setting.to_string()
     }
-}
-
-/// The user's Windows locale name, e.g. `"es-CL"`.
-pub fn system_locale() -> Option<String> {
-    use windows::Win32::Globalization::GetUserDefaultLocaleName;
-    const LOCALE_NAME_MAX_LENGTH: u32 = 85;
-    let mut buf = [0u16; LOCALE_NAME_MAX_LENGTH as usize];
-    // SAFETY: the buffer is valid for its full length; the API writes at most that much.
-    let len = unsafe { GetUserDefaultLocaleName(&mut buf) };
-    if len <= 1 {
-        return None;
-    }
-    Some(String::from_utf16_lossy(&buf[..len as usize - 1]))
 }
 
 #[cfg(test)]
@@ -425,7 +465,7 @@ mod tests {
 
     #[test]
     fn system_locale_looks_like_a_locale() {
-        if let Some(l) = system_locale() {
+        if let Some(l) = crate::platform::system_locale() {
             assert!(l.len() >= 2, "{l}");
         }
     }

@@ -167,7 +167,7 @@ fn check_location(exe: &Path, i18n: &I18n) -> Result<(), String> {
     let folder = exe.parent().unwrap_or(exe);
     for target in [folder, exe] {
         let shown = target.display().to_string();
-        match crate::acl::admin_only(target) {
+        match crate::platform::acl::admin_only(target) {
             Ok(Ok(())) => {}
             Ok(Err(reason)) => {
                 return Err(format!(

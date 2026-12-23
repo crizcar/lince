@@ -12,7 +12,7 @@ publish.workspace = true
 lince-core.workspace = true
 parking_lot.workspace = true
 
-[dependencies.windows]
+[target.'cfg(windows)'.dependencies.windows]
 workspace = true
 features = [
   "Win32_Foundation",
@@ -34,10 +34,14 @@ features = [
   "Win32_UI_WindowsAndMessaging",
 ]
 
+[target.'cfg(target_os = "linux")'.dependencies]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+
 [lints]
 workspace = true
 
 # Only for the memory probe in `examples/list.rs` (`--mem`).
-[dev-dependencies.windows]
+[target.'cfg(windows)'.dev-dependencies.windows]
 workspace = true
 features = ["Win32_System_Diagnostics_ToolHelp", "Win32_System_ProcessStatus"]

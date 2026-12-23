@@ -9,7 +9,7 @@ use windows::Win32::UI::Shell::{
 use windows::core::{GUID, Interface};
 
 use crate::catalog::{RawApp, split_known_folder};
-use crate::com::{ComGuard, take_pwstr};
+use crate::platform::com::{ComGuard, take_pwstr};
 
 /// Lists every item of the Apps folder, and whether the listing reached its
 /// end. Errors only if the folder itself cannot be opened; bad items are

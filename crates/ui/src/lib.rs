@@ -1,15 +1,15 @@
-//! The launcher window: native Win32 + Direct2D/DirectWrite, acrylic backdrop.
+//! The launcher window.
 //!
-//! The window lives on the thread that creates [`Launcher`]; that thread must
-//! run a Win32 message loop (the app crate does) that calls
-//! `TranslateMessage` so typed characters, dead keys and IME input arrive as
-//! `WM_CHAR`. Searches run on a worker thread and results come back via
-//! `PostMessage`.
+//! What it looks like and does is shared and has no window system in it, so it
+//! is unit-tested: [`model`] (state and reactions), [`text`] (search box
+//! editing), [`keys`] (key -> command), [`layout`] (metrics, hit testing,
+//! selection), [`lru`], [`search`] (latest-query-wins worker), [`icons`]
+//! (background icon queue) and [`theme`].
 //!
-//! Pure logic lives in modules without Win32 so it is unit-tested:
-//! [`text`] (search box editing), [`keys`] (key -> command), [`layout`]
-//! (metrics, hit testing, selection), [`lru`], [`search`] (latest-query-wins
-//! worker), [`icons`] (background icon queue) and [`theme`].
+//! The window itself, drawing included, is in `platform`: `windows/` (Win32 +
+//! Direct2D), `linux/` and `macos/`. It lives on the thread that creates
+//! [`Launcher`], which must run the system's event loop (on Windows, one that
+//! calls `TranslateMessage`, so dead keys and IME input arrive as `WM_CHAR`).
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -20,16 +20,20 @@ pub mod icons;
 pub mod keys;
 pub mod layout;
 pub mod lru;
+pub mod model;
 pub mod search;
 pub mod text;
 pub mod theme;
 
 #[cfg(windows)]
-mod render;
-#[cfg(windows)]
-mod sys;
-#[cfg(windows)]
-mod window;
+#[path = "windows/mod.rs"]
+mod platform;
+#[cfg(target_os = "linux")]
+#[path = "linux/mod.rs"]
+mod platform;
+#[cfg(target_os = "macos")]
+#[path = "macos/mod.rs"]
+mod platform;
 
 /// What the launcher needs from the app. Called from a worker thread
 /// (`search`) and from the UI thread (`activate`, `status_line`).
@@ -60,7 +64,7 @@ pub struct LauncherOptions {
 
 /// Handle to the launcher window. Not `Send`: use it on the thread that created it.
 pub struct Launcher {
-    inner: Rc<window::Inner>,
+    inner: Rc<platform::Inner>,
 }
 
 impl Launcher {
@@ -72,7 +76,7 @@ impl Launcher {
             ..opts
         };
         Ok(Launcher {
-            inner: window::Inner::create(host, opts)?,
+            inner: platform::Inner::create(host, opts)?,
         })
     }
 
