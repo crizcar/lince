@@ -93,3 +93,21 @@ shortcut_screen = "Label what can be clicked"
 broken_entry = "the app is not installed correctly"
 no_terminal = "it needs a terminal and none was found"
 no_handler = "no program is set up to open this kind of file"
+
+[welcome]
+space = "Space"
+launcher = "Opens and closes lince from any program"
+screen = "Puts letters on the buttons and links: type one to click it"
+open = "Opens what you picked. Esc closes lince"
+taken = "Another program uses it. Change it in the menu of the lince icon"
+
+[windows]
+hotkey_taken = "{hotkey} is used by another program, so it does not open lince. Click here to pick another one."
+hotkey_taken_screen = "{hotkey} is used by another program, so it does not put letters on the screen. Click here to pick another one."
+hotkeys_menu = "Change the hotkeys…"
+hotkey_launcher = "Open lince with:"
+hotkey_screen = "Letters on the screen with:"
+hotkey_busy = "{hotkey} (in use)"
+hotkey_other = "Another one… (settings file)"
+hotkey_changed = "Done. The new hotkey is {hotkey}."
+hotkey_save_failed = "Could not save the hotkey: {error}"
