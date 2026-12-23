@@ -1,5 +1,8 @@
 //! The launcher window.
 
+#[allow(dead_code)] // Until the window asks for icons.
+mod icons;
+
 use std::rc::Rc;
 use std::sync::Arc;
 
