@@ -15,8 +15,8 @@ use self::volume::{
     ERROR_JOURNAL_DELETE_IN_PROGRESS, ERROR_JOURNAL_ENTRY_DELETED, ERROR_JOURNAL_NOT_ACTIVE,
     IoError, Journal, Volume,
 };
-use crate::index::VolumeIndex;
 use crate::index::cache::{self, LoadError, Meta};
+use crate::index::{self, VolumeIndex};
 use crate::usn::{self, REASON_FILE_CREATE, REASON_FILE_DELETE, REASON_RENAME_NEW_NAME};
 use crate::{IndexError, IndexEvent, Inner, ProgressGate, STATE_INDEXING, STATE_READY, VolumeSlot};
 
@@ -504,6 +504,7 @@ fn watch(
                 slot.usn.store(next, Ordering::Relaxed);
                 slot.changes.fetch_add(changed, Ordering::Relaxed);
                 drop(ix);
+                index::merge_overlay(&slot.index);
                 inner.changes.fetch_add(changed, Ordering::Relaxed);
                 // Records we could not read are changes the index never
                 // saw: it has drifted from the disk, so rebuild it.

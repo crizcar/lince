@@ -176,6 +176,7 @@ impl Follower<'_> {
             self.slot.changes.fetch_add(n, Ordering::Relaxed);
             n
         };
+        crate::index::merge_overlay(&self.slot.index);
         self.inner.changes.fetch_add(n, Ordering::Relaxed);
         plan.new_folders()
     }

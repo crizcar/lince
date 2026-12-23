@@ -35,6 +35,8 @@ pub(crate) mod cache;
 
 use std::collections::HashMap;
 
+use parking_lot::{RwLock, RwLockUpgradableReadGuard};
+
 use crate::usn::{REASON_FILE_DELETE, REASON_RENAME_NEW_NAME, REASON_RENAME_OLD_NAME, UsnRecord};
 use base::{Base, Parent};
 
@@ -934,9 +936,7 @@ impl VolumeIndex {
         let base = self.base_len();
         if self.base.is_some() {
             let dead = self.dead_entries as usize;
-            if self.entries.len - dead > REBASE_SLOTS.max(base / 64)
-                || self.gone_count as usize > REBASE_SLOTS.max(base / 4)
-            {
+            if self.overlay_exceeds(REBASE_SLOTS.max(base / 64), REBASE_SLOTS.max(base / 4)) {
                 self.rebase();
                 return;
             }
@@ -953,6 +953,22 @@ impl VolumeIndex {
         if bytes || slots {
             self.compact_loose();
         }
+    }
+
+    /// More than `slots` live overlay entries, or `gone` superseded ones?
+    fn overlay_exceeds(&self, slots: usize, gone: usize) -> bool {
+        self.entries.len - self.dead_entries as usize > slots || self.gone_count as usize > gone
+    }
+
+    /// Time for [`merge_overlay`]: at 3/4 of what makes `maybe_compact` merge
+    /// on the spot, so that with small batches it never has to.
+    fn merge_due(&self) -> bool {
+        let base = self.base_len();
+        self.base.is_some()
+            && self.overlay_exceeds(
+                REBASE_SLOTS.max(base / 64) / 4 * 3,
+                REBASE_SLOTS.max(base / 4) / 4 * 3,
+            )
     }
 
     /// Drop all garbage: merge the overlay into a new blob if there is one.
@@ -1012,30 +1028,37 @@ impl VolumeIndex {
 
     /// Merge blob and overlay into a new blob.
     fn rebase(&mut self) {
-        let merger = Merger::new(self);
-        let base = base::build(&merger);
-        drop(merger);
+        let base = self.merged();
         self.start_overlay(base);
     }
 
-    /// Replace everything but the root by `base`.
-    fn start_overlay(&mut self, base: Base) {
+    /// Blob and overlay as one new blob. The slow part of a merge.
+    fn merged(&self) -> Base {
+        base::build(&Merger::new(self))
+    }
+
+    /// Replace everything but the root by `base`. Returns what it replaced:
+    /// freeing it takes a while, so do it without the index locked.
+    fn start_overlay(&mut self, base: Base) -> impl Sized + use<> {
         let root = self.root_name().to_string();
-        self.arena = Arena::default();
-        self.entries = Entries::default();
+        let old = (
+            std::mem::take(&mut self.arena),
+            std::mem::take(&mut self.entries),
+            std::mem::replace(&mut self.map, RecordMap::Sparse(HashMap::new())),
+            std::mem::take(&mut self.gone),
+            self.base.replace(Box::new(base)),
+        );
         // Exactly sized: the full chunks are reserved on the first change.
         self.arena.chunks.push(root.as_bytes().to_vec());
         self.entries
             .chunks
             .push(vec![Entry::new(0, ROOT_RECORD, root.len(), true)]);
         self.entries.len = 1;
-        self.map = RecordMap::Sparse(HashMap::new());
         self.dead_entries = 0;
         self.dead_bytes = 0;
-        self.gone = Vec::new();
         self.gone_count = 0;
         self.gone_bytes = 0;
-        self.base = Some(Box::new(base));
+        old
     }
 
     /// `(record, slot)` of every live mutable entry but the root, by record.
@@ -1476,6 +1499,21 @@ impl base::Source for Merger<'_> {
     }
 }
 
+/// Merge the overlay of `index` into its blob if it is big enough. Searches
+/// go on while the new blob is built (about a second on a big disk); they
+/// only wait for the swap. Other writers wait for all of it.
+pub fn merge_overlay(index: &RwLock<VolumeIndex>) {
+    let ix = index.upgradable_read();
+    if !ix.merge_due() {
+        return;
+    }
+    let base = ix.merged();
+    let mut ix = RwLockUpgradableReadGuard::upgrade(ix);
+    let old = ix.start_overlay(base);
+    drop(ix);
+    drop(old);
+}
+
 fn truncate_utf8(s: &str, max: usize) -> &str {
     if s.len() <= max {
         return s;
@@ -1585,6 +1623,56 @@ mod tests {
         );
         assert_eq!(path(&ix, 1999).unwrap(), r"D:\dir\file-1999.bin");
         assert_eq!(ix.root_name(), "D:");
+    }
+
+    #[test]
+    fn merging_lets_searches_in_and_keeps_everything() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let mut ix = VolumeIndex::new("C:");
+        for r in 0..60_000u64 {
+            ix.upsert(100 + r, 5, &format!("old {r}.txt"), false);
+        }
+        ix.shrink_to_fit();
+        ix.set_excludes(&[r"c:\secret".to_string()]);
+        let index = RwLock::new(ix);
+        merge_overlay(&index);
+        assert_eq!(index.read().base_len(), 60_000, "nothing to merge yet");
+        {
+            let mut ix = index.write();
+            for r in 0..30_000u64 {
+                ix.upsert(100_000 + r, 5, &format!("new {r}.txt"), false);
+            }
+            ix.remove(100);
+            ix.upsert(101, 5, "renamed.txt", false);
+            assert_eq!(ix.base_len(), 60_000, "merged under the write lock");
+        }
+        let before = index.read().logical();
+        let done = AtomicBool::new(false);
+        let during = std::thread::scope(|s| {
+            let reader = s.spawn(|| {
+                let mut during = 0;
+                while !done.load(Ordering::Acquire) {
+                    let ix = index.read();
+                    assert_eq!(ix.len(), 89_999);
+                    assert_eq!(ix.name(ix.lookup(101).unwrap()), "renamed.txt");
+                    during += u32::from(ix.base_len() == 60_000);
+                }
+                during
+            });
+            // Merge only once the reader is running.
+            while index.try_write().is_some() {
+                std::thread::yield_now();
+            }
+            merge_overlay(&index);
+            done.store(true, Ordering::Release);
+            reader.join().unwrap()
+        });
+        assert!(during > 0, "no search got in before the swap");
+        let ix = index.read();
+        assert_eq!(ix.base_len(), 89_999);
+        assert_eq!(ix.memory().tombstones, 0);
+        assert_eq!(ix.logical(), before);
+        assert_eq!(ix.excludes.len(), 1);
     }
 
     #[test]

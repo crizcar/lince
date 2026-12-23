@@ -533,6 +533,8 @@ impl App {
         let engine = self.engine.borrow();
         engine.shutdown();
         let usage = engine.host.usage.lock().clone();
-        config_io::save_usage(&engine.paths.usage, &usage);
+        if let Err(e) = config_io::save_usage(&engine.paths.usage, &usage) {
+            eprintln!("lince: could not save the history: {e}");
+        }
     }
 }
