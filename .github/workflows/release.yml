@@ -1,35 +1,121 @@
 name: Release
 
+# A tag builds every package and leaves them in a draft release: publishing it
+# is done by hand. A push to v0.2 only builds the packages.
 on:
   push:
     tags: ["v*"]
+    branches: ["v0.2"]
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 jobs:
-  release:
+  version:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag is the version in Cargo.toml
+        if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+
+  windows:
+    needs: version
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
-      - name: Test
-        run: cargo test --workspace
-      - name: Build
-        run: cargo build --release
-      - name: Package portable zip
-        shell: pwsh
+      - run: cargo build --release --locked -p lince
+      - name: Licenses of what this build includes
+        shell: bash
+        run: python packaging/licenses.py x86_64-pc-windows-msvc > licenses.txt && mv licenses.txt THIRD-PARTY-LICENSES.txt
+      - shell: pwsh
+        run: packaging/windows/build.ps1 -OutDir dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-windows
+          path: |
+            dist/lince-*
+            dist/install.ps1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: winget
+          path: dist/winget
+
+  linux:
+    needs: version
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - run: sudo apt-get update -q && sudo apt-get install -qy rpm
+      - run: packaging/linux/build.sh dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ matrix.os }}
+          path: dist/lince-*
+          if-no-files-found: error
+
+  macos:
+    needs: version
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - run: packaging/macos/build.sh dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-macos
+          path: dist/lince-*
+          if-no-files-found: error
+
+  release:
+    needs: [windows, linux, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - name: Hashes, which both install scripts check
         run: |
-          $name = "lince-${{ github.ref_name }}-x86_64-windows"
-          New-Item -ItemType Directory $name | Out-Null
-          Copy-Item target/release/lince.exe, README.md, README.es.md, LICENSE, THIRD-PARTY-LICENSES.txt, SECURITY.md $name
-          Compress-Archive -Path $name -DestinationPath "$name.zip"
-          (Get-FileHash "$name.zip" -Algorithm SHA256).Hash.ToLower() + "  $name.zip" | Out-File -Encoding ascii "$name.zip.sha256"
-      - name: Publish GitHub release
+          cp packaging/install.sh dist/
+          cd dist
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          cat SHA256SUMS
+          # Exactly one file for each script and system.
+          for end in -setup.exe -x86_64-linux.tar.gz -aarch64-linux.tar.gz -universal-macos.tar.gz; do
+            test "$(grep -c -- "$end\$" SHA256SUMS)" = 1 || { echo "missing: $end"; exit 1; }
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist
+      # Not a pre-release: the install scripts ask GitHub for the latest
+      # release, and pre-releases do not count.
+      - name: Draft release
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: pwsh
         run: |
-          $name = "lince-${{ github.ref_name }}-x86_64-windows"
-          gh release create "${{ github.ref_name }}" "$name.zip" "$name.zip.sha256" --title "lince ${{ github.ref_name }}" --generate-notes --prerelease
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag \
+            --title "lince ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md

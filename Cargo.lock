@@ -282,7 +282,7 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
 name = "lince"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "lince-core",
  "lince-screen",
@@ -295,7 +295,7 @@ dependencies = [
 
 [[package]]
 name = "lince-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nucleo-matcher",
  "serde",
@@ -304,7 +304,7 @@ dependencies = [
 
 [[package]]
 name = "lince-screen"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "lince-core",
  "windows",
@@ -312,7 +312,7 @@ dependencies = [
 
 [[package]]
 name = "lince-source-apps"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "lince-core",
  "parking_lot",
@@ -323,7 +323,7 @@ dependencies = [
 
 [[package]]
 name = "lince-source-files"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "lince-core",
  "memchr",
@@ -334,7 +334,7 @@ dependencies = [
 
 [[package]]
 name = "lince-ui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "lince-core",
  "parking_lot",
