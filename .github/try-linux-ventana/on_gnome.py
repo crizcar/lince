@@ -7,7 +7,8 @@ g = Gnome()
 home = make_home(tempfile.mkdtemp())
 env = lince_env(home, g.x11_env())
 env["XDG_CONFIG_HOME"] = os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))  # where dconf is
-gsd = subprocess.Popen(["/usr/libexec/gsd-media-keys"], env=g.x11_env(), stderr=subprocess.DEVNULL)
+gsd_log = open(f"{OUT}/gsd.log", "w")
+gsd = subprocess.Popen(["/usr/libexec/gsd-media-keys", "-v"], env={**g.x11_env(), "G_MESSAGES_DEBUG": "all"}, stdout=gsd_log, stderr=gsd_log)
 other = subprocess.Popen(["gnome-text-editor", "--standalone"], env={**g.x11_env(), "GDK_BACKEND": "wayland"}, stderr=subprocess.DEVNULL)
 
 
@@ -39,7 +40,8 @@ fired = 0
 for i in range(5):
     g.keys("space", hold=("ctrl", "alt"))
     if until(is_lince, 4): fired += 1
-    else: print("  not shown:", focus()); time.sleep(2); continue
+    else:
+        print("  not shown:", focus(), "gsd", gsd.poll()); time.sleep(2); continue
     g.keys("i", "n", "f", "o", "r", "m", "e"); time.sleep(0.5)
     if i == 0: g.shot("2-shortcut-results"); l.memory("with results")
     g.keys("space", hold=("ctrl", "alt"))

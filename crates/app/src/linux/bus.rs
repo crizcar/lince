@@ -274,7 +274,14 @@ async fn serve(shared: Arc<Shared>, ready: mpsc::Sender<Connection>) -> zbus::Re
     while let Some(message) = next(&mut stream).await {
         let message = message?;
         let result = match message.message_type() {
-            Type::MethodCall => answer(&conn, &shared, &message).await,
+            Type::MethodCall => match answer(&conn, &shared, &message).await {
+                Ok(()) => Ok(()),
+                // The caller waits for a reply, whatever it sent.
+                Err(e) => {
+                    let error = zbus::fdo::Error::InvalidArgs(e.to_string());
+                    conn.reply_dbus_error(&message.header(), error).await
+                }
+            },
             Type::Signal => on_signal(&conn, &shared, &message).await,
             _ => Ok(()),
         };

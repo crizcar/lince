@@ -74,6 +74,11 @@ jobs:
           chmod +x bin/lince
           LINCE=bin/lince OUT=$PWD/out bash $T/gnome-session.sh /usr/bin/python3 -u $T/on_gnome.py
       - if: always()
+        name: Two monitors
+        run: |
+          rm -r ~/.config/lince || true
+          LINCE=bin/lince OUT=$PWD/out/two SECOND=1280x800 LIMIT=90 bash $T/gnome-session.sh /usr/bin/python3 -u $T/on_gnome_two.py
+      - if: always()
         uses: actions/upload-artifact@v7
         with: { name: "gnome-${{ matrix.os }}", path: out }
 
@@ -94,3 +99,22 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: sway, path: out }
+
+  kde:
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with: { name: lince, path: bin }
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends kwin-wayland kglobalacceld xdg-desktop-portal xdg-desktop-portal-kde \
+            xwayland foot xdotool kde-spectacle dbus-daemon libglib2.0-bin libgl1-mesa-dri fonts-noto-core procps
+      - run: |
+          chmod +x bin/lince
+          LINCE=$PWD/bin/lince OUT=$PWD/out bash $T/kde-session.sh /usr/bin/python3 -u $PWD/$T/on_kde.py
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: kde, path: out }

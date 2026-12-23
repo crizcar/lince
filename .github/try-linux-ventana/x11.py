@@ -110,7 +110,9 @@ sh("xrdb", "-merge", input="Xft.dpi: 96\n")
 name = desk_said("TRAY")[-1].split()[1] if desk_said("TRAY") else ":0"
 def bus(method, *a, path="/MenuBar"):
     return sh("gdbus", "call", "--session", "--dest", name, "--object-path", path, "--method", method, *a)
-layout = bus("com.canonical.dbusmenu.GetLayout", "0", "-- -1".split()[0], "-1", "[]") or bus("com.canonical.dbusmenu.GetLayout", "0", "1", "[]")
+t = time.time(); bus("com.canonical.dbusmenu.GetLayout", "0")
+check("a malformed call gets an answer", time.time() - t < 5)
+layout = bus("com.canonical.dbusmenu.GetLayout", "0", "1", "@as []")
 check("the menu has its entries", "Abrir lince" in layout and "Salir" in layout, layout[:300])
 props = bus("org.freedesktop.DBus.Properties.GetAll", "org.kde.StatusNotifierItem", path="/StatusNotifierItem")
 check("the icon has its properties", "IconPixmap" in props and "ToolTip" in props, len(props))
