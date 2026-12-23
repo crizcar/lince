@@ -5,8 +5,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use objc2::rc::autoreleasepool;
-use objc2_foundation::{NSFileManager, NSString};
+use objc2::rc::{Retained, autoreleasepool};
+use objc2::runtime::AnyObject;
+use objc2_foundation::{NSArray, NSBundle, NSDictionary, NSFileManager, NSLocale, NSString};
 
 use crate::catalog::RawApp;
 
@@ -35,6 +36,7 @@ pub(crate) fn enumerate() -> io::Result<(Vec<RawApp>, bool)> {
             }
         });
     }
+    let languages = NSLocale::preferredLanguages();
     let mut seen = HashSet::new();
     let mut apps = Vec::with_capacity(found.len());
     for path in found {
@@ -45,7 +47,7 @@ pub(crate) fn enumerate() -> io::Result<(Vec<RawApp>, bool)> {
             continue;
         }
         apps.push(RawApp {
-            name: display_name(&path, text),
+            name: display_name(&path, text, &languages),
             id: text.to_string(),
             target: text.to_string(),
         });
@@ -57,11 +59,13 @@ pub(crate) fn enumerate() -> io::Result<(Vec<RawApp>, bool)> {
 }
 
 /// The name Finder shows, in the user's language and without `.app`.
-fn display_name(path: &Path, text: &str) -> String {
+fn display_name(path: &Path, text: &str, languages: &NSArray<NSString>) -> String {
     let name = autoreleasepool(|_| {
-        NSFileManager::defaultManager()
-            .displayNameAtPath(&NSString::from_str(text))
-            .to_string()
+        localized_name(path, languages).unwrap_or_else(|| {
+            NSFileManager::defaultManager()
+                .displayNameAtPath(&NSString::from_str(text))
+                .to_string()
+        })
     });
     let name = strip_app(name.trim());
     if name.is_empty() {
@@ -70,6 +74,74 @@ fn display_name(path: &Path, text: &str) -> String {
             .unwrap_or_default()
     } else {
         name.to_string()
+    }
+}
+
+type Table = NSDictionary<NSString, AnyObject>;
+
+/// The name the app gives itself in the user's first language, if it has one.
+///
+/// `displayNameAtPath` should know, but it answers in the language *lince* is
+/// shown in, and lince does not speak all of them.
+fn localized_name(app: &Path, languages: &NSArray<NSString>) -> Option<String> {
+    let resources = app.join("Contents/Resources");
+    let first = languages.firstObject()?.to_string();
+    // Apple's own apps have one file with every language...
+    let table = if let Some(all) = read_table(&resources.join("InfoPlist.loctable")) {
+        let language = pick(&all.allKeys(), languages, &first)?;
+        all.objectForKey(&language)?
+            .downcast::<NSDictionary>()
+            .ok()?
+    } else {
+        // ...and the others a folder for each.
+        let found: Vec<_> = fs::read_dir(&resources)
+            .ok()?
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().into_string().ok()?;
+                let language = name.strip_suffix(".lproj")?;
+                let strings = e.path().join("InfoPlist.strings");
+                strings.is_file().then(|| NSString::from_str(language))
+            })
+            .collect();
+        let language = pick(&NSArray::from_retained_slice(&found), languages, &first)?;
+        let file = resources.join(format!("{language}.lproj/InfoPlist.strings"));
+        Retained::into_super(read_table(&file)?).downcast().ok()?
+    };
+    ["CFBundleDisplayName", "CFBundleName"]
+        .iter()
+        .filter_map(|key| {
+            let key: &AnyObject = &NSString::from_str(key);
+            let value = table.objectForKey(key)?.downcast::<NSString>().ok()?;
+            Some(value.to_string())
+        })
+        .find(|name| !name.trim().is_empty())
+}
+
+/// The best of `available` if it is in the language of `first` (`es_419` for
+/// `es-CL`).
+fn pick(
+    available: &NSArray<NSString>,
+    languages: &NSArray<NSString>,
+    first: &str,
+) -> Option<Retained<NSString>> {
+    let best = NSBundle::preferredLocalizationsFromArray_forPreferences(available, Some(languages))
+        .firstObject()?;
+    let code = |s: &str| s.split(['-', '_']).next().map(str::to_lowercase);
+    (code(&best.to_string()) == code(first)).then_some(best)
+}
+
+fn read_table(file: &Path) -> Option<Retained<Table>> {
+    if !file.is_file() {
+        return None;
+    }
+    let file = NSString::from_str(file.to_str()?);
+    // SAFETY: a property list read as a dictionary has strings for keys; the
+    // values are checked where they are used. Deprecated in favour of the one
+    // that explains the error, which nobody would read here.
+    #[allow(deprecated)]
+    unsafe {
+        Table::dictionaryWithContentsOfFile(&file)
     }
 }
 
@@ -108,6 +180,10 @@ fn walk_at(dir: &Path, depth: u32, visit: &mut dyn FnMut(Item<'_>)) -> bool {
             complete = false;
             continue;
         };
+        // Hidden: `._Name.app` is what a foreign disk leaves of a copy.
+        if entry.file_name().as_encoded_bytes().starts_with(b".") {
+            continue;
+        }
         let path = entry.path();
         if is_app(&path) {
             // Follows links, which some apps are (Safari, for one).
@@ -124,10 +200,6 @@ fn walk_at(dir: &Path, depth: u32, visit: &mut dyn FnMut(Item<'_>)) -> bool {
 fn is_app(path: &Path) -> bool {
     path.extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("app"))
-        // `._Name.app` holds the metadata of a copy on a foreign disk.
-        && !path
-            .file_name()
-            .is_some_and(|n| n.as_encoded_bytes().starts_with(b"."))
 }
 
 #[cfg(test)]
@@ -164,6 +236,41 @@ mod tests {
         );
         assert_eq!(folders, 2);
         assert!(walk(&base.join("nope"), &mut |_| panic!("nothing there")));
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn names_come_in_the_first_language_only() {
+        let base = std::env::temp_dir().join(format!("lince-names-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        for (language, name) in [("es", "Notas de año"), ("en-GB", "Colour"), ("fr", "")] {
+            let dir = base.join(format!("One.app/Contents/Resources/{language}.lproj"));
+            fs::create_dir_all(&dir).unwrap();
+            let text = format!("CFBundleName = \"{name}\";\n");
+            fs::write(dir.join("InfoPlist.strings"), text).unwrap();
+        }
+        let name = |languages: &[&str]| {
+            let languages: Vec<_> = languages.iter().map(|l| NSString::from_str(l)).collect();
+            localized_name(
+                &base.join("One.app"),
+                &NSArray::from_retained_slice(&languages),
+            )
+        };
+        assert_eq!(name(&["es-CL", "en-US"]).as_deref(), Some("Notas de año"));
+        assert_eq!(name(&["en-GB"]).as_deref(), Some("Colour"));
+        // Not in Spanish for who reads German first.
+        assert_eq!(name(&["de-DE", "es-ES"]), None);
+        assert_eq!(name(&["fr-FR"]), None);
+        // One of Apple's.
+        let system = |languages: &[&str]| {
+            let languages: Vec<_> = languages.iter().map(|l| NSString::from_str(l)).collect();
+            localized_name(
+                Path::new("/System/Applications/Calculator.app"),
+                &NSArray::from_retained_slice(&languages),
+            )
+        };
+        assert_eq!(system(&["es-CL"]).as_deref(), Some("Calculadora"));
+        assert_eq!(system(&["fr-FR"]).as_deref(), Some("Calculette"));
         fs::remove_dir_all(&base).unwrap();
     }
 
