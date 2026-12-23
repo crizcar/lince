@@ -411,12 +411,14 @@ impl Gfx {
         true
     }
 
+    /// Width of a text in DIPs.
+    fn width_of(&mut self, text: &str, font: Font) -> f32 {
+        text_width(&self.shape(text, font, None, &[])) / self.scale()
+    }
+
     fn kind_width(&mut self, labels: &[String; 3]) -> f32 {
         if self.kind_w == 0.0 {
-            let k = self.scale();
-            let widths = labels
-                .each_ref()
-                .map(|l| text_width(&self.shape(l, Font::Small, None, &[])) / k);
+            let widths = labels.each_ref().map(|l| self.width_of(l, Font::Small));
             self.kind_w = kind_column_width(&widths);
         }
         self.kind_w
@@ -551,7 +553,7 @@ impl Gfx {
         let c = lay.content;
         let width = lay.width;
         let line = |y: f32| (0.0, y, width, y + hair);
-        if c.rows > 0 || c.no_results || c.status {
+        if c.rows > 0 || c.no_results || c.status || c.tips > 0 {
             self.fill(line(m::SEARCH_H - hair), 0.0, p.separator);
         }
         let kind_w = self.kind_width(&f.opts.kind_labels);
@@ -618,6 +620,21 @@ impl Gfx {
             );
         }
         let (left, right) = (lay.text_left(), width - m::SEARCH_PAD_X);
+        for (i, tip) in f.model.tips.iter().take(c.tips).enumerate() {
+            let t = lay.tip_top(i);
+            let mid = t + m::TIP_H / 2.0;
+            let half = m::KEY_H / 2.0 + 2.0;
+            let kl = m::LIST_PAD + m::ROW_PAD_X;
+            let key = (kl, mid - half, kl + m::TIP_KEY_W, mid + half);
+            self.fill(key, 4.0, p.key_fill);
+            self.outline(key, 4.0, p.selected_edge);
+            // Centered in its box.
+            let space = m::TIP_KEY_W - self.width_of(&tip.key, Font::Small);
+            let inside = (kl + (space / 2.0).max(4.0), key.1, key.2 - 4.0, key.3);
+            self.text(&tip.key, Font::Small, inside, false, p.text, p.text, &[]);
+            let text = (key.2 + m::ICON_GAP, t, right, t + m::TIP_H);
+            self.text(&tip.text, Font::Title, text, false, p.text, p.text, &[]);
+        }
         if c.rows == 0 && c.no_results {
             let t = lay.list_top();
             let at = (left, t, right, t + m::EMPTY_H);
@@ -633,7 +650,7 @@ impl Gfx {
         }
         if let Some(s) = f.model.status.as_deref().filter(|_| c.status) {
             let t = lay.status_top();
-            if c.rows > 0 || c.no_results {
+            if c.rows > 0 || c.no_results || c.tips > 0 {
                 self.fill(line(t), 0.0, p.separator);
             }
             self.glyph(Glyph::Info, (icon_mid, t + m::STATUS_H / 2.0), 12.0, p.dim);

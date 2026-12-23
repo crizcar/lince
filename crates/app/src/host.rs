@@ -41,7 +41,7 @@ pub fn still_indexing(state: IndexState, failed: bool) -> bool {
 impl Host {
     /// Show these lines (see [`crate::welcome::tips`]) under the empty search
     /// box from the next time the launcher opens.
-    #[cfg_attr(unix, allow(dead_code))]
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub fn set_tips(&self, tips: Vec<Tip>) {
         *self.tips.lock() = tips;
     }

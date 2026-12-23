@@ -37,6 +37,7 @@ check("the tray icon is registered", until(lambda: desk_said("TRAY"), 5), desk_s
 time.sleep(2)
 start = l.memory("at start")
 
+check("the first run shows itself", shown()); shot("0-welcome"); l.remote("--toggle"); check("--toggle hides it", hidden())
 l.remote("--toggle")
 check("--toggle shows it", shown())
 geo = dict(p.split("=") for p in sh("xdotool", "getwindowgeometry", "--shell", visible() or "0").splitlines() if "=" in p)
@@ -116,7 +117,7 @@ auto = f"{home}/.config/autostart/lince.desktop"
 check("start at login on", until(lambda: os.path.exists(auto), 3), open(auto).read() if os.path.exists(auto) else "")
 bus("com.canonical.dbusmenu.Event", "6", "clicked", "<0>", "0")
 check("start at login off", until(lambda: not os.path.exists(auto), 3))
-check("it welcomes the user", any("Presiona" in n for n in desk_said("NOTIFY")), desk_said("NOTIFY"))
+print("notifications:", desk_said("NOTIFY"))
 
 time.sleep(4)  # the icon thread ends after 3 s
 rest = l.memory("at rest, after use")

@@ -19,6 +19,7 @@ def is_lince(): return focused().get("name") == "lince"
 check("a Wayland window has the focus", until(lambda: focused().get("name") == "otra", 10), focused().get("name"))
 l = Lince(env); time.sleep(3)
 l.memory("at start")
+check("the first run shows itself", until(is_lince, 3)); l.remote("--toggle"); time.sleep(0.5)
 for i in range(3):
     l.remote("--toggle")
     ok = until(is_lince, 3)

@@ -555,6 +555,8 @@ impl Inner {
             return;
         }
         let status = self.host.status_line();
+        let tips = self.host.tips();
+        self.state.borrow_mut().model.tips = tips;
         if let Err(e) = self.try_show(at, status) {
             eprintln!("lince-ui: cannot show the window: {e}");
         }

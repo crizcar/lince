@@ -34,7 +34,7 @@ pub struct Engine {
     pub config: Config,
     /// There was no configuration yet: show the launcher with the welcome
     /// (`welcome::tips` and `Host::set_tips`) once the hotkeys are set.
-    #[allow(dead_code)]
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub first_run: bool,
     pub paths: Paths,
     pub i18n: Arc<I18n>,

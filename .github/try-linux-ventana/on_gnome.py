@@ -22,6 +22,8 @@ time.sleep(3)
 l.memory("at start")
 print("shortcuts:", sh("gsettings", "get", "org.gnome.settings-daemon.plugins.media-keys", "custom-keybindings", env=env))
 
+check("the first run shows itself", until(is_lince, 3), focus()); g.shot("0-welcome")
+l.remote("--toggle"); check("--toggle hides it", until(lambda: not is_lince(), 3), focus())
 for i in range(5):
     l.remote("--toggle")
     ok = until(is_lince, 3)

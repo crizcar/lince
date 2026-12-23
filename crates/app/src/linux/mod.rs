@@ -30,10 +30,10 @@ use crate::Remote;
 use crate::config_io;
 use crate::engine::{self, Engine};
 use crate::notify::Severity;
+use crate::welcome::{self, Shortcut};
 
-/// How long after the first start to say which keys open lince: by then it is
-/// known whether there is a tray icon.
-const WELCOME_AFTER: Duration = Duration::from_secs(5);
+/// How long after the first start it is known whether there is a tray icon.
+const TRAY_WAIT: Duration = Duration::from_secs(5);
 
 /// Output already goes to the terminal lince was started from.
 pub fn attach_console() {}
@@ -85,7 +85,10 @@ pub fn run(remote: Option<Remote>) -> i32 {
     };
     signals::watch(wake.clone());
     let mut app = App::start(server, wake);
-    if let Some(remote) = remote {
+    if app.engine.first_run {
+        // With the welcome.
+        app.request(Remote::Show);
+    } else if let Some(remote) = remote {
         app.request(remote);
     }
     app.run()
@@ -107,7 +110,7 @@ struct App {
     appearance: Appearance,
     apps_loaded: bool,
     index_tip: Option<String>,
-    welcome_at: Option<Instant>,
+    tray_check: Option<Instant>,
     ending: bool,
 }
 
@@ -121,7 +124,6 @@ impl App {
                 wake.wake();
             }
         };
-        let first_run = !config_io::Paths::resolve().config.exists();
         let engine = {
             let post = post.clone();
             Engine::start(move |e| post(Message::Engine(e)))
@@ -139,6 +141,7 @@ impl App {
             }
         };
         let way = shortcuts::way();
+        let first_run = engine.first_run;
         let mut app = App {
             server,
             wake,
@@ -154,7 +157,7 @@ impl App {
             appearance: Appearance::default(),
             apps_loaded: false,
             index_tip: None,
-            welcome_at: first_run.then(|| Instant::now() + WELCOME_AFTER),
+            tray_check: first_run.then(|| Instant::now() + TRAY_WAIT),
             ending: false,
         };
         app.create_launcher();
@@ -216,6 +219,7 @@ impl App {
 
     fn apply_shortcuts(&mut self) {
         let bindings = self.bindings();
+        self.set_tips(&bindings, &[]);
         match self.way {
             Way::X11 => {
                 if self.keys.is_none() {
@@ -226,6 +230,7 @@ impl App {
                 let Some(keys) = &mut self.keys else { return };
                 match keys.set(&bindings) {
                     Ok(taken) => {
+                        self.set_tips(&bindings, &taken);
                         let path = self.engine.paths.config.display().to_string();
                         for h in taken {
                             self.engine.notifier.push(
@@ -262,6 +267,7 @@ impl App {
     }
 
     fn no_shortcuts(&self) {
+        self.set_tips(&[], &[]);
         self.engine
             .notifier
             .push(self.t("linux.shortcut_manual"), Severity::Warning);
@@ -274,11 +280,11 @@ impl App {
             if let Some(screen) = &self.screen {
                 next = [next, screen.dispatch()].into_iter().flatten().min();
             }
-            if self.welcome_at.is_some_and(|t| t <= now) {
-                self.welcome_at = None;
-                self.welcome();
+            if self.tray_check.is_some_and(|t| t <= now) {
+                self.tray_check = None;
+                self.explain_tray();
             }
-            next = [next, self.welcome_at].into_iter().flatten().min();
+            next = [next, self.tray_check].into_iter().flatten().min();
             self.wait(next);
             self.wake.clear();
             if signals::asked_to_end() {
@@ -424,17 +430,32 @@ impl App {
         }
     }
 
-    /// Once, after installing: lince has no window to show for itself.
-    fn welcome(&self) {
-        let keys = self.engine.config.hotkeys.launcher.clone();
-        let mut text = self
-            .engine
-            .i18n
-            .t_args("linux.welcome", &[("hotkey", &keys)]);
+    /// Once, after installing.
+    fn explain_tray(&self) {
         if !self.bus.as_ref().is_some_and(Bus::tray_shown) {
-            text = format!("{text}\n{}", self.t("linux.no_tray"));
+            self.engine
+                .notifier
+                .push(self.t("linux.no_tray"), Severity::Info);
         }
-        self.engine.notifier.push(text, Severity::Info);
+    }
+
+    /// The welcome of the first run, given the shortcuts that cannot be had.
+    fn set_tips(&self, bindings: &[Binding], taken: &[Hotkey]) {
+        if !self.engine.first_run {
+            return;
+        }
+        let texts: Vec<_> = bindings
+            .iter()
+            .map(|(_, keys)| keys.as_ref().map(|h| (h.to_string(), taken.contains(h))))
+            .collect();
+        let state = |i: usize| match texts.get(i) {
+            Some(Some((text, false))) => Shortcut::Works(text),
+            Some(Some((text, true))) => Shortcut::Taken(text),
+            _ => Shortcut::Off,
+        };
+        self.engine
+            .host
+            .set_tips(welcome::tips(&self.engine.i18n, state(0), state(1)));
     }
 
     fn on_menu(&mut self, item: Item) {
