@@ -11,90 +11,66 @@ concurrency:
   group: try-mac-datos
   cancel-in-progress: true
 
+# One machine at a time: there are few.
 jobs:
-  gatekeeper:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26, macos-15-intel]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v7
-      - run: bash packaging/macos/probe.sh 2>&1 | tee probe.log
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: probe-${{ matrix.os }}
-          path: |
-            probe.log
-            *.png
-
-  live:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26, macos-15-intel]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-      - run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo test --release --no-run -p lince-source-files -p lince-source-apps -p lince-ui
-      - name: Tests
-        if: always()
-        run: cargo test --release -p lince-source-files -p lince-source-apps -p lince-ui -- --nocapture --test-threads=1 2>&1 | tee tests.log; exit ${PIPESTATUS[0]}
-      - name: Opening, showing and copying
-        if: always()
-        run: |
-          cargo test --release -p lince-source-apps -- --ignored --nocapture opens_ 2>&1 | tee open.log; r=${PIPESTATUS[0]}
-          sleep 5; screencapture -x open.png; exit $r
-      - name: Memory
-        if: always()
-        run: |
-          cargo test --release -p lince-ui -- --ignored --nocapture memory 2>&1 | tee memory.log
-          cargo test --release -p lince-source-files -- --ignored --nocapture many_files 2>&1 | tee -a memory.log
-      - name: App names in Spanish
-        if: always()
-        run: |
-          defaults write -g AppleLanguages '("es-CL")'
-          cargo test --release -p lince-source-apps -- --nocapture lists_the_apps 2>&1 | tee spanish.log
-          grep "Calculadora | /System/Applications/Calculator.app" spanish.log
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: live-${{ matrix.os }}
-          path: |
-            *.log
-            *.png
-
-  package:
+  apple:
     runs-on: macos-26
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+      - name: Gatekeeper
+        run: bash packaging/macos/probe.sh 2>&1 | tee probe.log
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - run: bash packaging/macos/build.sh
+      - name: Live tests
+        run: bash packaging/macos/live.sh
+      - name: Package
+        if: always()
+        run: bash packaging/macos/build.sh
+      - name: Install
+        if: always()
+        run: bash packaging/macos/test.sh dist 2>&1 | tee install.log; exit ${PIPESTATUS[0]}
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
           name: package
           path: |
             dist/*.tar.gz
             dist/*.dmg
-  install:
-    needs: package
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26, macos-15-intel]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logs-apple
+          path: |
+            *.log
+            *.png
+
+  intel:
+    needs: apple
+    if: always()
+    runs-on: macos-15-intel
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+      - name: Gatekeeper
+        run: bash packaging/macos/probe.sh 2>&1 | tee probe.log
       - uses: actions/download-artifact@v7
         with:
           name: package
           path: dist
-      - run: bash packaging/macos/test.sh dist
+      - name: Install
+        run: bash packaging/macos/test.sh dist 2>&1 | tee install.log; exit ${PIPESTATUS[0]}
+      - run: rustup show active-toolchain || rustup toolchain install
+        if: always()
+      - uses: Swatinem/rust-cache@v2
+        if: always()
+      - name: Live tests
+        if: always()
+        run: bash packaging/macos/live.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logs-intel
+          path: |
+            *.log
+            *.png
