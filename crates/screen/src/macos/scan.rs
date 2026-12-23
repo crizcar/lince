@@ -60,28 +60,30 @@ struct Element {
     click_only: bool,
 }
 
-/// Scan the active window of process `pid` on a new thread. `scanned` gets the
+/// Scan the active window of process `pid`, of the app `bundle`, on a new
+/// thread. `scanned` gets the
 /// result, `blocked` the window area if a click had to be skipped; both are
 /// called on the worker.
 pub fn spawn(
     pid: i32,
+    bundle: String,
     scanned: impl FnOnce(ScanResult) + Send + 'static,
     blocked: impl FnOnce(Rect) + Send + 'static,
 ) -> std::io::Result<()> {
     std::thread::Builder::new()
         .name("lince-screen-scan".into())
         .stack_size(512 * 1024)
-        .spawn(move || objc2::rc::autoreleasepool(|_| worker(pid, scanned, blocked)))
+        .spawn(move || objc2::rc::autoreleasepool(|_| worker(pid, &bundle, scanned, blocked)))
         .map(drop)
 }
 
-fn worker(pid: i32, scanned: impl FnOnce(ScanResult), blocked: impl FnOnce(Rect)) {
+fn worker(pid: i32, bundle: &str, scanned: impl FnOnce(ScanResult), blocked: impl FnOnce(Rect)) {
     let start = Instant::now();
     // SAFETY: any process id is fine; a dead one makes every query fail.
     let app = unsafe { AXUIElement::new_application(pid) };
     // SAFETY: a live element.
     unsafe { app.set_messaging_timeout(ANSWER_SECONDS) };
-    let (clip, items, total) = scan(&app, start).unwrap_or_default();
+    let (clip, items, total) = scan(&app, bundle, start).unwrap_or_default();
     let (rects, elements): (Vec<Rect>, Vec<Element>) = items.into_iter().unzip();
     let (tx, rx) = mpsc::channel();
     let empty = elements.is_empty();
@@ -201,8 +203,8 @@ fn screen_of(r: Rect) -> Option<Rect> {
 
 type Scanned = (Rect, Vec<(Rect, Element)>, usize);
 
-fn scan(app: &AXUIElement, start: Instant) -> Option<Scanned> {
-    let woke = wake_web_content(app);
+fn scan(app: &AXUIElement, bundle: &str, start: Instant) -> Option<Scanned> {
+    let woke = wake_web_content(app, bundle);
     let window = attribute::<AXUIElement>(app, "AXFocusedWindow")
         .or_else(|| attribute(app, "AXMainWindow"))
         .or_else(|| {
@@ -236,22 +238,37 @@ fn scan(app: &AXUIElement, start: Instant) -> Option<Scanned> {
     Some((clip, items, total))
 }
 
-/// Browsers and Electron apps describe their pages only once asked to.
+/// Chrome and the browsers made from it. Other apps would take the attribute
+/// below for a screen reader and change how they behave.
+fn is_chromium(bundle: &str) -> bool {
+    [
+        "com.google.Chrome",
+        "org.chromium.",
+        "com.microsoft.edgemac",
+        "com.brave.",
+        "com.vivaldi.",
+        "com.operasoftware.",
+        "company.thebrowser.",
+    ]
+    .iter()
+    .any(|p| bundle.starts_with(p))
+}
+
+/// Chromium and Electron apps describe their pages only once asked to.
 /// Returns whether this asked for the first time.
-fn wake_web_content(app: &AXUIElement) -> bool {
-    let yes = CFBoolean::new(true);
-    let mut woke = false;
-    // Electron, then Chrome and its relatives. Other apps refuse both.
-    for name in ["AXManualAccessibility", "AXEnhancedUserInterface"] {
-        let already = attribute::<CFBoolean>(app, name);
-        if already.is_some_and(|v| v.as_bool()) {
-            continue;
-        }
-        let name = CFString::from_static_str(name);
-        // SAFETY: a live element; both attributes take a boolean.
-        woke |= unsafe { app.set_attribute_value(&name, yes) } == AXError::Success;
+fn wake_web_content(app: &AXUIElement, bundle: &str) -> bool {
+    let name = if is_chromium(bundle) {
+        "AXEnhancedUserInterface"
+    } else {
+        // Electron's own; everybody else refuses it.
+        "AXManualAccessibility"
+    };
+    if attribute::<CFBoolean>(app, name).is_some_and(|v| v.as_bool()) {
+        return false;
     }
-    woke
+    let name = CFString::from_static_str(name);
+    // SAFETY: a live element; both attributes take a boolean.
+    unsafe { app.set_attribute_value(&name, CFBoolean::new(true)) == AXError::Success }
 }
 
 /// What an element means for the labels.
@@ -457,6 +474,12 @@ mod tests {
     }
 
     #[test]
+    fn chromium_browsers() {
+        assert!(is_chromium("com.google.Chrome.beta"));
+        assert!(!is_chromium("com.apple.Safari"));
+    }
+
+    #[test]
     fn odd_frames_do_not_overflow() {
         let r = to_rect(
             CGPoint::new(f64::INFINITY, f64::NAN),
@@ -472,7 +495,7 @@ mod tests {
     #[test]
     fn a_dead_process_has_nothing() {
         let (tx, rx) = mpsc::channel();
-        spawn(-1, move |r| tx.send(r).unwrap(), |_| {}).unwrap();
+        spawn(-1, String::new(), move |r| tx.send(r).unwrap(), |_| {}).unwrap();
         let r = rx.recv_timeout(Duration::from_secs(20)).unwrap();
         assert!(r.rects.is_empty() && r.tx.is_none());
     }

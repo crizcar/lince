@@ -99,7 +99,9 @@ impl ScreenSearch {
         }
         let app = NSWorkspace::sharedWorkspace().frontmostApplication();
         if let Some(app) = app {
-            self.state.scan(app.processIdentifier());
+            let bundle = app.bundleIdentifier().map(|b| b.to_string());
+            self.state
+                .scan(app.processIdentifier(), bundle.unwrap_or_default());
         }
     }
 
@@ -175,7 +177,7 @@ impl State {
         }
     }
 
-    fn scan(&self, pid: i32) {
+    fn scan(&self, pid: i32, bundle: String) {
         let epoch = self.enter(Phase::Scanning(None));
         self.later(epoch, millis(SCANNING_TOAST_MS), |s| {
             let toast = Overlay::toast(s.mtm, main_screen(), &s.opts.scanning);
@@ -184,6 +186,7 @@ impl State {
         });
         let spawned = scan::spawn(
             pid,
+            bundle,
             move |result| {
                 on_main(move || {
                     if let Some(s) = current().filter(|s| s.epoch.get() == epoch) {
