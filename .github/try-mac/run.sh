@@ -1,0 +1,78 @@
+#!/bin/bash
+# Drives the real program on the runner and leaves screenshots in out/.
+# Usage: run.sh <folder with the built binaries>
+set -u
+BIN=$1
+OUT=$PWD/out
+mkdir -p "$OUT" "$HOME/Applications"
+APP=$HOME/Applications/lince.app
+LINCE=$APP/Contents/MacOS/lince
+shot() { screencapture -x "$OUT/$1.png"; }
+say() { echo "== $*"; }
+front() { lsappinfo info -only name "$(lsappinfo front)"; }
+keys() { osascript -e "tell application \"System Events\" to $1" 2>&1; }
+mem() {
+  local pid; pid=$(pgrep -x "${2:-lince}" | head -1)
+  say "memory $1: $(footprint "$pid" 2>/dev/null | grep -m1 -i 'footprint:')"
+}
+
+mkdir -p "$APP/Contents/MacOS"
+cp .github/try-mac/Info.plist "$APP/Contents/"
+cp "$BIN/lince" "$LINCE"
+codesign -s - --force "$APP"
+
+for theme in dark light; do
+  "$BIN/examples/demo" --theme $theme --type a --down 1 --exit-after 5 & sleep 3.5; shot "demo-$theme"; wait
+done
+"$BIN/examples/demo" --theme light --exit-after 3 & sleep 2; shot demo-light-empty; wait
+"$BIN/examples/demo" --theme dark --type zzz --status "Aún indexando archivos" --exit-after 4 & sleep 3; shot demo-dark-none; wait
+"$BIN/examples/demo" --cycles 30 --exit-after 24 & sleep 5; mem "demo, few cycles" demo; sleep 16; mem "demo, 30 cycles" demo; wait
+
+open -a TextEdit README.md; sleep 3
+say "front before: $(front)"
+open "$APP"; sleep 4
+shot app-start
+say "front after start: $(front)"
+mem "started"
+say "Option+Space"; keys 'key code 49 using option down'; sleep 1.5
+shot app-open
+say "front with the window open: $(front)"
+keys 'keystroke "calc"'; sleep 2; shot app-calc
+mem "window open"
+say "Cmd+A, then dead key + a, Option+n + n"
+keys 'keystroke "a" using command down'
+keys 'key code 14 using option down'; sleep 0.5; shot app-composing
+keys 'keystroke "a"'; keys 'key code 45 using option down'; keys 'keystroke "n"'; sleep 1; shot app-accents
+say "Esc twice"; keys 'key code 53'; keys 'key code 53'; sleep 1; shot app-hidden
+say "front after hiding: $(front)"
+"$LINCE" --toggle; echo "exit $?"; sleep 1; shot app-toggle
+say "click elsewhere: the window must close"; open -a Finder; sleep 1.5; shot app-lost-focus
+open -a TextEdit; sleep 1
+say "screen search without the permission"; "$LINCE" --screen; sleep 4; shot app-permission
+osascript -e 'quit app "System Settings"'; sleep 13
+mem "idle after use"
+say "SIGTERM"; pkill -TERM -x lince; sleep 1.5; pgrep -x lince && echo "STILL RUNNING" || echo "gone"
+
+say "login item"
+"$LINCE" --install-autostart; echo "exit $?"
+launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/io.github.crizcar.lince.plist; sleep 2
+pgrep -lx lince || echo "NOT STARTED"
+pkill -TERM -x lince
+"$LINCE" --uninstall-autostart; echo "exit $?"
+ls ~/Library/LaunchAgents
+sleep 1
+
+say "screen search, started from this shell"
+"$LINCE" 2>"$OUT/lince.log" & sleep 2
+for app in TextEdit "System Settings" Finder "Google Chrome"; do
+  open -a "$app"; sleep 4
+  say "Ctrl+M on $(front)"
+  keys 'key code 46 using control down'; sleep 3
+  shot "screen-${app// /-}"
+  keys 'key code 53'; sleep 0.5
+done
+open -a TextEdit; sleep 1; keys 'key code 46 using control down'; sleep 1.5
+keys 'keystroke "a"'; sleep 1.5; shot screen-picked
+mem "after screen search"
+pkill -TERM -x lince; sleep 1
+cat "$OUT/lince.log"

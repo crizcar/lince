@@ -59,7 +59,9 @@ jobs:
           name: package
           path: dist
       - name: Install
-        run: bash packaging/macos/test.sh dist 2>&1 | tee install.log; exit ${PIPESTATUS[0]}
+        run: |
+          defaults write -g AppleLanguages '("es-CL")'
+          bash packaging/macos/test.sh dist 2>&1 | tee install.log; exit ${PIPESTATUS[0]}
       - run: rustup show active-toolchain || rustup toolchain install
         if: always()
       - uses: Swatinem/rust-cache@v2

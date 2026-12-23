@@ -35,9 +35,21 @@ install || failed=1
 check "app is there" test -d "$app"
 check "no quarantine mark" no xattr -p com.apple.quarantine "$app"
 check "it runs" "$app/Contents/MacOS/lince" --version
-sleep 3
+sleep 6
 check "it is open" running
 first=$(running)
+memory() { echo "memory, $1: $(footprint "$(running)" | grep -o 'Footprint: [0-9]* [KM]B')"; }
+memory "just started"
+screencapture -x installed.png
+"$app/Contents/MacOS/lince" --toggle
+sleep 2
+memory "window open"
+screencapture -x window.png
+"$app/Contents/MacOS/lince" --toggle
+sleep 5
+memory "window closed"
+check "starts at login on request" "$app/Contents/MacOS/lince" --install-autostart
+check "the request is there" ls "$HOME"/Library/LaunchAgents/io.github.crizcar.lince.plist
 
 echo "--- install over it"
 install || failed=1
