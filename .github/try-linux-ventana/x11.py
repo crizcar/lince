@@ -16,7 +16,6 @@ base = tempfile.mkdtemp()
 home = make_home(base)
 env = lince_env(home)
 env.pop("WAYLAND_DISPLAY", None)
-env["LINCE_DEBUG"] = "1"
 
 
 def desk_said(word):

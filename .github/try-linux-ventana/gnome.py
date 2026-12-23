@@ -21,13 +21,19 @@ class Gnome:
             time.sleep(0.5)
         else:
             sys.exit("GNOME Shell did not start")
+        # Touching the shell while it starts leaves it without shortcuts.
+        for _ in range(120):
+            if self.eval("Main.layoutManager._startingUp") == "false" and self.eval("Main.actionMode") != "0":
+                break
+            time.sleep(0.25)
         # The overview is open at login; real sessions close it at once.
         for _ in range(40):
-            if self.eval("Main.layoutManager._startingUp || Main.overview.visible") == "false":
+            if self.eval("Main.overview.visible") == "false":
                 break
             self.eval("Main.overview.hide()")
             time.sleep(0.5)
         time.sleep(1)
+        print("shell ready, action mode", self.eval("Main.actionMode"), flush=True)
         self.rd = None
 
     def call(self, name, path, iface, method, args=None, sig=None):

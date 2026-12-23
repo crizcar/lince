@@ -19,7 +19,7 @@ print("portal:", bus("--dest", "org.freedesktop.portal.Desktop", "--object-path"
 l = Lince(env)
 check("the first run shows itself with the focus", until(is_lince, 5))
 print(sh("xdotool", "getwindowgeometry", windows() or "0"))
-sh("spectacle", "-b", "-n", "-f", "-o", f"{OUT}/0-welcome.png")
+sh("spectacle", "-b", "-n", "-f", "-o", f"{OUT}/0-welcome.png", timeout=8)
 l.remote("--toggle"); check("--toggle hides it", until(lambda: not windows(), 3))
 for i in range(3):
     l.remote("--toggle"); check(f"--toggle shows it with the focus ({i})", until(is_lince, 3))
@@ -30,7 +30,8 @@ check("a new window takes the focus: it hides", until(lambda: not windows(), 6))
 time.sleep(3)
 names = bus("--dest", "org.kde.kglobalaccel", "--object-path", "/kglobalaccel", "--method", "org.kde.KGlobalAccel.allComponents")
 print("shortcut components:", names)
-ours = next((p for p in re.findall(r"'(/component/[^']*)'", names) if "lince" in p), None)
+def shortcuts(p): return bus("--dest", "org.kde.kglobalaccel", "--object-path", p, "--method", "org.kde.kglobalaccel.Component.shortcutNames")
+ours = next((p for p in re.findall(r"'(/component/[^']*)'", names) if "'toggle'" in shortcuts(p)), None)
 if check("the portal has our shortcuts", ours, names):
     print(bus("--dest", "org.kde.kglobalaccel", "--object-path", ours, "--method", "org.kde.kglobalaccel.Component.shortcutNames"))
     for i in range(3):

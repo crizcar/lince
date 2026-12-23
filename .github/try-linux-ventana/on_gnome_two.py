@@ -8,11 +8,12 @@ env = lince_env(make_home(tempfile.mkdtemp()), g.x11_env())
 env["XDG_CONFIG_HOME"] = os.path.expanduser("~/.config")
 g.keys("esc")  # starts the remote control session
 n = "org.gnome.Mutter.RemoteDesktop"
-def move(dx, dy): g.call(n, g.rd, n + ".Session", "NotifyPointerMotionRelative", (dx, dy), "(dd)"); time.sleep(0.4)
+def move(dx, dy): g.call(n, g.rd, n + ".Session", "NotifyPointerMotionRelative", (dx, dy), "(dd)"); time.sleep(0.05)
 print("monitors", g.eval("JSON.stringify(Main.layoutManager.monitors.map(m=>[m.x,m.y,m.width,m.height]))"))
 l = Lince(env); until(lambda: g.focus().startswith("lince|"), 5); l.remote("--toggle"); time.sleep(0.5)
-for side, dx in [("left", -5000.0), ("right", 5000.0), ("left", -5000.0), ("right", 5000.0)]:
-    move(dx, 0.0); move(-300.0 if dx > 0 else 300.0, 0.0)
+for _ in range(8): move(-200.0, 0.0)  # to the left edge
+for side, step in [("left", 0.0), ("right", 200.0), ("left", -200.0), ("right", 200.0)]:
+    for _ in range(8): move(step, 0.0)  # small steps: a long one stops at the edge
     print("pointer", g.eval("global.get_pointer().join()"), "current monitor", g.eval("global.display.get_current_monitor()"))
     l.remote("--toggle")
     until(lambda: g.focus().startswith("lince|"), 3); time.sleep(0.5)

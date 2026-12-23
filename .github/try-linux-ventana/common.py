@@ -7,7 +7,11 @@ failed = []
 
 
 def sh(*a, env=None, input=None, timeout=20):
-    r = subprocess.run(a, text=True, capture_output=True, env=env, input=input, timeout=timeout)
+    try:
+        r = subprocess.run(a, text=True, capture_output=True, env=env, input=input, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        print("  too slow:", *a[:2], flush=True)
+        return ""
     return r.stdout.strip()
 
 

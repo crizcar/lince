@@ -334,19 +334,40 @@ async fn active_window(conn: &Connection, pid: Option<u32>) -> Result<Option<Obj
             windows.into_iter().map(move |w| (w, theirs))
         })
         .collect();
-    let states = all(windows.iter().map(|(w, _)| state_of(conn, w)).collect()).await;
-    let mut windows: Vec<_> = windows.into_iter().zip(states).collect();
-    let at = windows
+    let about = all(windows
         .iter()
-        .position(|(_, s)| s & state::ACTIVE != 0)
-        // Pressing a shortcut takes the keyboard for a moment, and some
-        // programs then say that their window is not active.
-        .or_else(|| {
-            windows
-                .iter()
-                .position(|((_, theirs), s)| *theirs && s & state::SHOWING != 0)
-        });
-    Ok(at.map(|i| windows.swap_remove(i).0.0))
+        .map(|(w, _)| async {
+            let states = state_of(conn, w).await;
+            if states & (state::ACTIVE | state::SHOWING) == 0 {
+                return (states, false);
+            }
+            (states, !children(conn, w).await.is_empty())
+        })
+        .collect())
+    .await;
+    Ok(windows
+        .into_iter()
+        .zip(about)
+        .map(|((w, theirs), (states, filled))| (likely(theirs, states, filled), w))
+        .filter(|(points, _)| *points > 0)
+        // The first of the best ones.
+        .rev()
+        .max_by_key(|(points, _)| *points)
+        .map(|(_, w)| w))
+}
+
+/// How likely a window is the one the user is in; 0 if it cannot be.
+///
+/// "Active" is not enough: pressing a shortcut takes the keyboard for a
+/// moment and some programs then say they are not, while others (window
+/// managers, input methods) have a hidden, empty window that always is.
+fn likely(theirs: bool, states: u64, filled: bool) -> u32 {
+    let active = states & state::ACTIVE != 0;
+    let showing = states & state::SHOWING != 0;
+    if !filled || !(active || showing) {
+        return 0;
+    }
+    1 + 4 * u32::from(theirs) + 2 * u32::from(active)
 }
 
 /// What can be clicked in the active window. `Ok(None)`: no program says it
@@ -358,12 +379,6 @@ pub async fn scan(pid: Option<u32>, from: Coordinates, names: bool) -> Result<Op
     };
     let started = Instant::now();
     let frame = extents(&conn, &window, from).await.unwrap_or_default();
-    let debug = std::env::var_os("LINCE_DEBUG").is_some();
-    if debug {
-        let kids = call::<Vec<Object>, _>(&conn, &window, ACCESSIBLE, "GetChildren", &()).await;
-        let states = state_of(&conn, &window).await;
-        eprintln!("window {window:?} frame {frame:?} states {states:x} children {kids:?}");
-    }
     let mut found = Vec::new();
     let mut level = vec![window];
     let mut seen = 0;
@@ -416,9 +431,6 @@ pub async fn scan(pid: Option<u32>, from: Coordinates, names: bool) -> Result<Op
         })
         .collect())
     .await;
-    if debug {
-        eprintln!("{seen} nodes, {} of use: {details:?}", found.len());
-    }
     let elements = found
         .into_iter()
         .zip(details)
@@ -475,6 +487,16 @@ mod tests {
         assert_eq!(kind_of(role::TEXT, state::EDITABLE), Some(Kind::Field));
         assert_eq!(states(&[2, 1]), 1 << 32 | 2);
         assert_eq!(states(&[]), 0);
+    }
+
+    #[test]
+    fn the_window_in_use_is_told_from_helpers() {
+        let (active, showing) = (state::ACTIVE | state::SHOWING, state::SHOWING);
+        let demo = likely(true, showing, true);
+        assert!(demo > likely(false, active, true));
+        assert!(likely(false, active, true) > likely(false, showing, true));
+        assert_eq!(likely(false, active, false), 0);
+        assert_eq!(likely(true, 0, true), 0);
     }
 
     #[test]
