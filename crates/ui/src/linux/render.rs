@@ -261,12 +261,7 @@ impl Gfx {
     ) {
         let y = (top + (bottom - top - b.metrics().line_height) / 2.0).round();
         let (w, h) = (self.pix.width() as i32, self.pix.height() as i32);
-        let clip = (
-            clip.0.max(0),
-            clip.1.max(0),
-            clip.2.min(w),
-            clip.3.min(h),
-        );
+        let clip = (clip.0.max(0), clip.1.max(0), clip.2.min(w), clip.3.min(h));
         for run in b.layout_runs() {
             for g in run.glyphs {
                 let p = g.physical((x, y + run.line_y.round()), 1.0);
@@ -381,7 +376,8 @@ impl Gfx {
             line_join: LineJoin::Round,
             ..Stroke::default()
         };
-        self.pix.stroke_path(&path, &Self::paint(c), &stroke, at, None);
+        self.pix
+            .stroke_path(&path, &Self::paint(c), &stroke, at, None);
     }
 
     fn icon(&mut self, key: &str, l: f32, t: f32) -> bool {
@@ -625,7 +621,15 @@ impl Gfx {
         if c.rows == 0 && c.no_results {
             let t = lay.list_top();
             let at = (left, t, right, t + m::EMPTY_H);
-            self.text(&f.opts.no_results, Font::Title, at, false, p.dim, p.dim, &[]);
+            self.text(
+                &f.opts.no_results,
+                Font::Title,
+                at,
+                false,
+                p.dim,
+                p.dim,
+                &[],
+            );
         }
         if let Some(s) = f.model.status.as_deref().filter(|_| c.status) {
             let t = lay.status_top();
@@ -749,11 +753,7 @@ fn byte_ranges(s: &str, ranges: &[std::ops::Range<usize>]) -> Vec<std::ops::Rang
     if ranges.is_empty() {
         return Vec::new();
     }
-    let at: Vec<usize> = s
-        .char_indices()
-        .map(|(i, _)| i)
-        .chain([s.len()])
-        .collect();
+    let at: Vec<usize> = s.char_indices().map(|(i, _)| i).chain([s.len()]).collect();
     let last = at.len() - 1;
     ranges
         .iter()
@@ -833,7 +833,7 @@ mod tests {
         image.placement.width = 2;
         image.placement.height = 1;
         image.data = vec![255, 128];
-        let mut out = vec![0, 0, 0, 255].repeat(3);
+        let mut out = [0, 0, 0, 255].repeat(3);
         let red = Rgba {
             r: 1.0,
             g: 0.0,
@@ -850,6 +850,7 @@ mod tests {
         assert_eq!(out[4..], [0; 8]);
     }
 
+    #[allow(clippy::single_range_in_vec_init)]
     fn model(rows: usize) -> Model {
         let mut md = Model::new(&opts());
         md.insert("año");

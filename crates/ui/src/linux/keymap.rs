@@ -34,9 +34,7 @@ impl Keymap {
         Ok(())
     }
 
-    pub fn load(
-        conn: &RustConnection,
-    ) -> Result<Keymap, Box<dyn std::error::Error + Send + Sync>> {
+    pub fn load(conn: &RustConnection) -> Result<Keymap, Box<dyn std::error::Error + Send + Sync>> {
         let device = u16::from(xkb::ID::USE_CORE_KBD);
         let full = MapPart::KEY_TYPES | MapPart::KEY_SYMS;
         let none = MapPart::from(0u16);
@@ -54,7 +52,8 @@ impl Keymap {
     }
 
     fn key(&self, code: u8) -> Option<&KeySymMap> {
-        self.keys.get(usize::from(code.checked_sub(self.first_key)?))
+        self.keys
+            .get(usize::from(code.checked_sub(self.first_key)?))
     }
 
     /// Symbol in a layout (`group`) of a key, with these modifiers down.

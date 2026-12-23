@@ -214,11 +214,7 @@ fn parse_rule(line: &str, first: u32) -> Option<Rule> {
         if keys.is_empty() && !is_named(first, name) {
             return None;
         }
-        keys.push(if keys.is_empty() {
-            first
-        } else {
-            named(name)?
-        });
+        keys.push(if keys.is_empty() { first } else { named(name)? });
         rest = tail.trim_start();
     }
     let quoted = rest.strip_prefix(':')?.trim_start().strip_prefix('"')?;
