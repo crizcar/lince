@@ -469,7 +469,11 @@ mod tests {
         for h in &out {
             assert_eq!(h.kind, Kind::App);
             assert!(h.score > Kind::App.weight());
-            assert!(matches!(h.action, Action::LaunchAumid(_)));
+            assert_eq!(
+                matches!(h.action, Action::LaunchAumid(_)),
+                cfg!(windows),
+                "elsewhere an app is started by its path"
+            );
         }
         let mut out = Vec::new();
         search(
