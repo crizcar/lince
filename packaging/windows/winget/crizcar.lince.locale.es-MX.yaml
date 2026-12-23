@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.10.0.schema.json
+PackageIdentifier: crizcar.lince
+PackageVersion: "@VERSION@"
+PackageLocale: es-MX
+Publisher: crizcar
+PackageName: lince
+License: GPL-3.0-only
+ShortDescription: Un buscador de apps y archivos rápido y liviano.
+Description: Presiona Alt+Espacio y escribe para encontrar cualquier app, archivo o carpeta. Presiona Ctrl+M para hacer clic en lo que hay en pantalla sin usar el mouse. Privado y con poco uso de memoria.
+ManifestType: locale
+ManifestVersion: 1.10.0

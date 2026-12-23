@@ -99,3 +99,9 @@ hotkey_busy = "{hotkey} (in use)"
 hotkey_other = "Another one… (settings file)"
 hotkey_changed = "Done. The new hotkey is {hotkey}."
 hotkey_save_failed = "Could not save the hotkey: {error}"
+autostart_other_user = "Not installed: your account is not an administrator, so Windows cannot start lince for you by itself. Open it from the Start menu."
+
+[linux]
+broken_entry = "the app is not installed correctly"
+no_terminal = "it needs a terminal and none was found"
+no_handler = "no program is set up to open this kind of file"

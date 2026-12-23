@@ -1,6 +1,6 @@
 # Opening a result must be remembered in usage.toml.
 # -PlainDesktop: with Explorer running without administrator rights, as on any
-# computer where lince is the only elevated one.
+# computer where lince is the only elevated one: whose are the files it writes?
 param([switch]$PlainDesktop)
 . $PSScriptRoot/win-common.ps1
 $usage = Join-Path $env:LOCALAPPDATA 'lince\usage.toml'
@@ -46,6 +46,20 @@ Key 0x1B; Start-Sleep 1
 Key 0x12, 0x20   # Alt+Space
 Check 'Alt+Space shows the launcher' (Until 5 { Launcher-Visible })
 Start-Sleep 1; Shot '02-open'
+if ($PlainDesktop) {
+  # This desktop has no taskbar and opens nothing, so stop here: what counts is
+  # who writes the files, the settings at the start and the history at the end.
+  # With administrator rights they would belong to Administrators.
+  $null = [W]::PostMessageW((Find-Window 'lince.main.8d2f6c41'), 0x10, 0, 0)
+  Check 'it exits' $p.WaitForExit(15000)
+  foreach ($f in (Join-Path $env:APPDATA 'lince\config.toml'), $usage) {
+    $owner = if (Test-Path $f) { (Get-Acl $f).Owner } else { 'missing' }
+    Write-Host "$f : $owner"
+    Check "$(Split-Path $f -Leaf) written as the plain user" ($owner -match '\\plain$')
+  }
+  Finish
+  exit 0
+}
 Send-Text 'zzlinceprobe'
 Start-Sleep 1; Shot '03-file'
 Mem $p 'window open'
@@ -64,8 +78,6 @@ Start-Sleep 6; Shot '06-app-opened'
 Write-Host '--- usage.toml after opening an app'; if (Test-Path $usage) { Get-Content $usage }
 Check 'the app is in usage.toml' ((Test-Path $usage) -and ([regex]::Matches((Get-Content $usage -Raw), 'count').Count -ge 2))
 Write-Host "owner of usage.toml: $((Get-Acl $usage).Owner)"
-# A file written with administrator rights would belong to Administrators.
-if ($PlainDesktop) { Check 'written as the plain user' ((Get-Acl $usage).Owner -notmatch 'Administrators') }
 Start-Sleep 40
 Mem $p 'idle after use'
 $null = [W]::PostMessageW((Find-Window 'lince.main.8d2f6c41'), 0x10, 0, 0)

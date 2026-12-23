@@ -1,0 +1,78 @@
+name: Try Windows installer
+
+on:
+  push:
+    branches: ["v02/win-instalar"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: try-win-instalar
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Fails within a minute if the installer script does not compile.
+  script:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - shell: pwsh
+        run: packaging/windows/build.ps1 -Exe LICENSE
+
+  build:
+    strategy:
+      matrix:
+        include:
+          - { name: new, ref: "" }
+          - { name: old, ref: main }
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+      - run: cargo build --release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: exe-${{ matrix.name }}
+          path: target/release/lince.exe
+          if-no-files-found: error
+
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [fresh, upgrade, download, wizard]
+    name: ${{ matrix.scenario }}
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: exe-new, path: new }
+      - uses: actions/download-artifact@v8
+        with: { name: exe-old, path: old }
+      - name: Package
+        shell: pwsh
+        run: |
+          packaging/windows/build.ps1 -Exe new/lince.exe -Version 0.2.0 -OutDir package
+          packaging/windows/build.ps1 -Exe new/lince.exe -Version 0.2.1 -OutDir package-next
+      - name: Test
+        shell: pwsh
+        run: packaging/windows/test.ps1 -Scenario ${{ matrix.scenario }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-${{ matrix.scenario }}
+          path: test-output

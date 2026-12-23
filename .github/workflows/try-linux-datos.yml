@@ -1,0 +1,120 @@
+name: try-linux-datos
+
+on:
+  push:
+    branches: ["v02/linux-datos"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: try-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, os: ubuntu-24.04 }
+          - { arch: aarch64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update -q && sudo apt-get install -qy rpm
+      - run: packaging/linux/build.sh dist
+      - run: cd dist && sha256sum lince-* > SHA256SUMS && cat SHA256SUMS
+      - run: cp packaging/install.sh packaging/linux/try.sh dist/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.arch }}
+          path: dist
+
+  install:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        image: ["debian:10", "debian:latest", "ubuntu:18.04", "ubuntu:latest", "fedora:latest", "archlinux:latest", "opensuse/leap:15.6", "alpine:latest"]
+        exclude:
+          - { arch: aarch64, image: "archlinux:latest" }
+    runs-on: ${{ matrix.arch == 'x86_64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist-${{ matrix.arch }}
+      - run: |
+          python3 -m http.server 8000 >/dev/null 2>&1 &
+          docker run --rm --network host -v "$PWD:/dist:ro" ${{ matrix.image }} sh /dist/try.sh
+
+  musl:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests on musl, optimized
+        run: cargo test --release --target x86_64-unknown-linux-musl -p lince-source-files -p lince-source-apps -p lince-ui --no-fail-fast
+
+  folders:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - name: 50,000 folders
+        run: |
+          cargo test --release --target x86_64-unknown-linux-musl -p lince-source-files --no-run
+          sysctl fs.inotify
+          bin=$(find target/x86_64-unknown-linux-musl/release -type f -executable -name 'lince_source_files-*' | head -1)
+          sudo mkdir -p /mnt/t && sudo TMPDIR=/mnt/t $bin --ignored --nocapture measure_fifty
+          sudo sysctl fs.inotify.max_user_watches=2000
+          $bin --ignored --nocapture too_few
+
+  desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - name: Apps of a desktop
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends nautilus gedit gnome-calculator language-pack-gnome-es language-pack-es vim htop yaru-theme-icon adwaita-icon-theme shared-mime-info xdg-utils dbus-x11 xvfb > /dev/null
+          export LANG=es_CL.UTF-8 XDG_CURRENT_DESKTOP=ubuntu:GNOME
+          cargo run --release --target x86_64-unknown-linux-musl -p lince-source-apps --example list
+          mkdir shots && cargo test --release --target x86_64-unknown-linux-musl -p lince-ui icons_of_this_desktop -- --ignored --nocapture
+      - name: Open and reveal on a desktop bus
+        run: |
+          sudo apt-get install -qy --no-install-recommends xdotool imagemagick x11-apps > /dev/null
+          cargo build --release --target x86_64-unknown-linux-musl -p lince-source-apps --examples
+          run=$(find target/x86_64-unknown-linux-musl/release -type f -executable -name 'run*' | head -1)
+          echo hello > "/tmp/a ñ.txt"
+          cat > try-open.sh <<END
+          export LIBGL_ALWAYS_SOFTWARE=1
+          $run open "/tmp/a ñ.txt"; sleep 8
+          $run reveal "/tmp/a ñ.txt"; sleep 8
+          $run open /usr/share/applications/org.gnome.Calculator.desktop; sleep 8
+          xwininfo -root -tree | grep '"' | head -30
+          import -window root shots/open.png
+          END
+          xvfb-run -s "-screen 0 1400x1000x24" dbus-run-session -- bash try-open.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots
