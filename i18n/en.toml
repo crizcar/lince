@@ -80,3 +80,8 @@ apps_folder = "cannot open the Apps folder: {error}"
 reveal = "cannot show \"{path}\" in Explorer: {error}"
 clipboard_busy = "the clipboard is busy (another program has it open)"
 clipboard = "cannot copy to the clipboard: {error}"
+
+[macos]
+missing = "it is not there any more"
+open_failed = "macOS could not open it, or has no app for this kind of file"
+clipboard_failed = "cannot copy to the clipboard"

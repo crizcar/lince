@@ -228,10 +228,10 @@ mod tests {
         }
         assert!(src.len() > 10, "only {} apps", src.len());
         let mut out = Vec::new();
-        for q in ["bloc de notas", "notepad"] {
+        for q in ["bloc de notas", "notepad", "finder"] {
             src.search(&Query::new(q), 5, &Cancel::never(), &mut out);
         }
-        assert!(!out.is_empty(), "Notepad not found");
+        assert!(!out.is_empty(), "neither Notepad nor Finder found");
         // The real catalog survives the cache unchanged (and loads far faster).
         let text = src.cache_text().expect("apps to save");
         let t = std::time::Instant::now();

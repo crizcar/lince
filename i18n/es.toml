@@ -80,3 +80,8 @@ apps_folder = "no se pudo abrir la carpeta de aplicaciones: {error}"
 reveal = "no se pudo mostrar \"{path}\" en el Explorador: {error}"
 clipboard_busy = "el portapapeles está ocupado (otro programa lo tiene abierto)"
 clipboard = "no se pudo copiar al portapapeles: {error}"
+
+[macos]
+missing = "ya no está ahí"
+open_failed = "macOS no pudo abrirlo o no tiene una app para este tipo de archivo"
+clipboard_failed = "no se pudo copiar al portapapeles"

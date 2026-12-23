@@ -37,6 +37,9 @@ features = [
 [target.'cfg(target_os = "linux")'.dependencies]
 
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSPasteboard", "NSWorkspace"] }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSFileManager", "NSLocale", "NSString", "NSURL", "NSEnumerator"] }
 
 [lints]
 workspace = true
