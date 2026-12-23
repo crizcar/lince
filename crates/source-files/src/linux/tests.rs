@@ -171,7 +171,10 @@ fn measure_fifty_thousand_folders() {
     };
     // Kernel memory that is in use for good: what can be dropped, is.
     let kernel = || {
-        let _ = fs::write("/proc/sys/vm/drop_caches", "2");
+        // Folders are let go one level at a time.
+        for _ in 0..10 {
+            let _ = fs::write("/proc/sys/vm/drop_caches", "2");
+        }
         let t = fs::read_to_string("/proc/meminfo").unwrap_or_default();
         let slab = t.lines().find(|l| l.starts_with("Slab:"));
         slab.and_then(|l| l.split_whitespace().nth(1)?.parse::<i64>().ok())
@@ -235,7 +238,7 @@ fn measure_fifty_thousand_folders() {
 fn too_few_watches() {
     let limit = super::limit();
     assert!(limit < 10_000, "lower fs.inotify.max_user_watches first");
-    super::RECHECK.store(4000, super::Ordering::Relaxed);
+    super::RECHECK.store(8000, super::Ordering::Relaxed);
     let f = Fixture::new("few", |r| {
         for i in 0..limit * 2 {
             fs::create_dir_all(r.join(format!("top{}/mid/d{i}", i % 10))).unwrap();
@@ -249,8 +252,17 @@ fn too_few_watches() {
     fs::write(r.join("top3/mid/outer"), "").unwrap();
     f.wait("outer", &["top3/mid/outer"]);
     println!("outer folder: {:?}", start.elapsed());
-    let last = format!("top{}/mid/d{}/inner", (limit * 2 - 1) % 10, limit * 2 - 1);
-    fs::write(r.join(&last), "").unwrap();
-    f.wait("inner", &[&last]);
+    // One in each group: a quarter of the folders or more have no watch.
+    let inner: Vec<String> = (0..10).map(|i| format!("top{i}/mid/d{i}/inner")).collect();
+    for file in &inner {
+        fs::write(r.join(file), "").unwrap();
+    }
+    std::thread::sleep(Duration::from_millis(1500));
+    let early = f.find("inner").len();
+    assert!((1..10).contains(&early), "{early} of 10 had a watch");
+    f.wait(
+        "inner",
+        &inner.iter().map(String::as_str).collect::<Vec<_>>(),
+    );
     println!("inner folder: {:?}", start.elapsed());
 }
