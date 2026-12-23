@@ -23,7 +23,7 @@ if ($PlainDesktop) {
   $cred = New-Object pscredential 'plain', $password
   Start-Process "$env:SystemRoot\explorer.exe" -Credential $cred -WorkingDirectory C:\ -LoadUserProfile
   $up = Until 60 { [W]::GetShellWindow() -ne [IntPtr]::Zero }
-  Get-CimInstance Win32_Process -Filter "name='explorer.exe'" | ForEach-Object { Write-Host "explorer $($_.ProcessId): $((Invoke-CimMethod $_ GetOwner).User)" }
+  Get-CimInstance Win32_Process -Filter "name='explorer.exe'" | ForEach-Object { Write-Host "explorer $($_.ProcessId): $((Invoke-CimMethod -InputObject $_ -MethodName GetOwner).User)" }
   Shot '00-plain-desktop'
   Check 'a plain desktop started' $up
   if (-not $up) { Finish }
