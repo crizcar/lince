@@ -19,16 +19,16 @@ body:
     id: version
     attributes:
       label: lince version
-      placeholder: v0.1.0
+      placeholder: v0.2.0
     validations:
       required: true
   - type: input
-    id: windows
+    id: system
     attributes:
-      label: Windows version
-      placeholder: Windows 11 24H2
+      label: System
+      placeholder: Windows 11 24H2 / macOS 26 on M2 / Ubuntu 26.04, GNOME, Wayland
   - type: input
     id: ram
     attributes:
       label: Memory use (optional)
-      description: "PowerShell: Get-Process lince | Select PM, WS"
+      description: "On Windows, in PowerShell: Get-Process lince | Select PM, WS"

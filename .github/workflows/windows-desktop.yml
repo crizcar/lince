@@ -1,14 +1,14 @@
-name: try win-app
+name: Windows desktop
 
 on:
   push:
-    branches: ["v02/win-app"]
+    branches: [main, "v0.2"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: try-win-app-${{ github.ref }}
+  group: windows-desktop-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

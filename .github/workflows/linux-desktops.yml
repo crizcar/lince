@@ -1,18 +1,18 @@
-name: Try Linux window
+name: Linux desktops
 
 on:
   push:
-    branches: ["v02/linux-ventana"]
+    branches: [main, "v0.2"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: try-linux-ventana
+  group: linux-desktops-${{ github.ref }}
   cancel-in-progress: true
 
 env:
-  T: .github/try-linux-ventana
+  T: .github/linux-desktops
 
 jobs:
   build:

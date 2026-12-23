@@ -1,8 +1,8 @@
 #!/bin/sh
 # Installs lince for the current user on Linux and macOS. No sudo needed.
 #
-#   curl -fsSL https://raw.githubusercontent.com/crizcar/lince/main/packaging/install.sh | sh
-#   curl -fsSL https://raw.githubusercontent.com/crizcar/lince/main/packaging/install.sh | sh -s -- --uninstall
+#   curl -fsSL https://github.com/crizcar/lince/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/crizcar/lince/releases/latest/download/install.sh | sh -s -- --uninstall
 #
 # LINCE_VERSION=v0.2.0   install that version instead of the latest
 # LINCE_BASE_URL=...     take the files from another address (used by the tests)

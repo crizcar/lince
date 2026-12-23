@@ -1,14 +1,14 @@
-name: try-linux-datos
+name: Linux packages
 
 on:
   push:
-    branches: ["v02/linux-datos"]
+    branches: [main, "v0.2"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: try-${{ github.ref }}
+  group: linux-packages-${{ github.ref }}
   cancel-in-progress: true
 
 env:

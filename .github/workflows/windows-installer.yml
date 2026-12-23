@@ -1,14 +1,14 @@
-name: Try Windows installer
+name: Windows installer
 
 on:
   push:
-    branches: ["v02/win-instalar"]
+    branches: [main, "v0.2"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: try-win-instalar
+  group: windows-installer-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -29,7 +29,7 @@ jobs:
       matrix:
         include:
           - { name: new, ref: "" }
-          - { name: old, ref: main }
+          - { name: old, ref: 458f01c } # 0.1.0, before there was an installer
     runs-on: windows-latest
     timeout-minutes: 25
     steps:

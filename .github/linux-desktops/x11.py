@@ -154,5 +154,13 @@ check("no CPU at rest", l.cpu() - c < 0.03, f"{l.cpu() - c:.2f} s in 5 s")
 second = subprocess.run([LINCE], env=env, timeout=10).returncode
 check("a second lince shows the first", second == 0 and shown())
 l.end()
+# Closing it by command, and closing none.
+l = Lince(env)
+check("it starts again", until(l.alive, 3))
+time.sleep(1.5)
+quit = subprocess.run([LINCE, "--quit"], env=env, timeout=10).returncode
+check("--quit closes the running one", quit == 0 and until(lambda: not l.alive(), 5))
+quit = subprocess.run([LINCE, "--quit"], env=env, timeout=10).returncode
+check("--quit without any starts none", quit == 0)
 desk.kill()
 finish()

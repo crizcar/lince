@@ -1,21 +1,19 @@
 # Roadmap
 
-## v0.1 — first usable build
-- [ ] App search (Start menu + Store apps), fuzzy matching
-- [ ] File search from the NTFS MFT, live updates from the USN journal
-- [ ] Launcher window (Win32 + Direct2D, Mica), keyboard-first
-- [ ] Screen search (`Ctrl+M`)
-- [ ] Tray icon, configurable hotkeys, English + Spanish
-- [ ] Portable `.zip` release from CI
+## v0.2 (done)
+- [x] Apps, files, launcher, screen search and tray icon on Windows
+- [x] On-disk index cache
+- [x] Windows installer
+- [x] macOS and Linux, in beta
 
-## v0.2
-- [ ] `.msi` installer, winget and Scoop manifests
-- [ ] Code signing (SignPath for open source)
-- [ ] On-disk index cache for instant startup
+## Next
+- [ ] macOS and Linux tried on real machines
+- [ ] winget; code signing (SignPath for open source)
+- [ ] Screen search on Linux out of experimental
 - [ ] Calculator and system commands sources
 - [ ] Open windows source (switch by title)
 
-## v0.3 — external plugins
+## External plugins
 - [ ] Out-of-process plugin protocol: JSON lines over stdin/stdout, so plugins
       can be written in any language
 - [ ] Plugins always run non-elevated, never inside lince's process

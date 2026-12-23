@@ -6,7 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0]
+
+First release for everyone: installers, and versions for macOS and Linux (beta).
+
 ### Added
+- **macOS** (13 or later, Intel and Apple silicon) and **Linux** (x86_64 and ARM64).
+- Installers: a setup program and a script for Windows; a script for macOS and
+  Linux; `.dmg`, `.deb` and `.rpm` packages.
+- A short welcome the first time lince starts.
+- On Windows, a menu to choose other shortcuts, also when one is taken.
+- `lince --toggle`, `--screen` and `--quit` drive the running lince.
+- `files.roots`: which folders to index on macOS and Linux.
 - Project skeleton: workspace, shared core (types, ranking, config, i18n).
 - App search from the shell Apps folder (classic + Store apps), launched without elevation.
 - File search from the NTFS MFT with live USN journal updates (~32 bytes per indexed entry).
@@ -27,6 +38,11 @@ All notable changes to this project are documented here. The format follows
   to 0.5 s before a new file can be found.
 - Installed apps are listed again only when something changed, or once a week.
 
+- Searches no longer wait while the index takes in many changes.
+
 ### Fixed
+- Screen search saw only the browser's own buttons, not the page, the first time
+  it was used in Chrome or Edge.
+- lince says so when it cannot save the usage history.
 - An oversized `usage.toml` no longer stays in memory.
 - Picking a label in a frozen app falls back to a click after 5 s, not 12-24 s.
