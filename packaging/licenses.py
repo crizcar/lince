@@ -56,8 +56,8 @@ def shipped(target):
         "--prefix", "none", "--format", "{p}", "--locked",
     )
     # Our own crates show a path after the version.
-    return {tuple(line.split()[:2]) for line in out.splitlines() if "(/" not in line
-            and "(C:" not in line}
+    ours = re.compile(r"\((/|[A-Z]:)")
+    return {tuple(line.split()[:2]) for line in out.splitlines() if line and not ours.search(line)}
 
 
 def texts(folder):
