@@ -174,6 +174,12 @@ impl Follower<'_> {
         self.inner.changes.fetch_add(n, Ordering::Relaxed);
     }
 
+    /// Folders left out, in lowercase.
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    pub fn excludes(&self) -> &[String] {
+        self.tree.excludes()
+    }
+
     /// Call `f` with the path of every indexed folder, the root included.
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub fn for_each_folder(&self, f: &mut dyn FnMut(&Path)) {

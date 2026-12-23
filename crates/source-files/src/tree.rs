@@ -168,7 +168,7 @@ impl Tree {
             {
                 continue;
             }
-            let dir = kind.is_dir() && same_file_system(dir, &entry);
+            let dir = kind.is_dir() && !is_package(&name) && same_file_system(dir, &entry);
             out.push(Item { name, dir });
         }
         Ok(out)
@@ -259,11 +259,28 @@ impl Tree {
         plan
     }
 
+    /// `true` if `path` is excluded, or is a package or inside one.
+    fn left_out(&self, path: &Path) -> bool {
+        let below = path.strip_prefix(&self.root).unwrap_or(Path::new(""));
+        below
+            .iter()
+            .any(|part| part.to_str().is_some_and(is_package))
+            || is_excluded(&path.to_string_lossy().to_lowercase(), &self.excludes)
+    }
+
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn excludes(&self) -> &[String] {
+        &self.excludes
+    }
+
     /// Find the entries of the changed folders. Unknown ones are skipped: a
     /// new folder is found through the change of its parent.
     fn resolve(&self, ix: &VolumeIndex, changed: &[Changed]) -> HashMap<usize, Pending> {
         let mut out: HashMap<usize, Pending> = HashMap::new();
         let mut wanted: HashMap<&str, Vec<&Changed>> = HashMap::new();
+        // Looking a folder up takes a pass over the index: not for places
+        // that are known not to be in it.
+        let changed = changed.iter().filter(|c| !self.left_out(&c.path));
         let add = |out: &mut HashMap<usize, Pending>, h: usize, record: u64, c: &Changed| {
             out.entry(h)
                 .and_modify(|p| p.deep |= c.deep)
@@ -302,6 +319,63 @@ impl Tree {
             }
         });
         out
+    }
+}
+
+/// Extensions of the folders macOS shows as a single file.
+const PACKAGES: &[&str] = &[
+    "app",
+    "appex",
+    "aplibrary",
+    "band",
+    "bundle",
+    "dsym",
+    "fcpbundle",
+    "framework",
+    "imovielibrary",
+    "kext",
+    "key",
+    "logicx",
+    "mpkg",
+    "musiclibrary",
+    "numbers",
+    "pages",
+    "photolibrary",
+    "photoslibrary",
+    "pkg",
+    "playground",
+    "prefpane",
+    "qlgenerator",
+    "rtfd",
+    "saver",
+    "scptd",
+    "sparsebundle",
+    "theater",
+    "tvlibrary",
+    "vst",
+    "vst3",
+    "workflow",
+    "xcarchive",
+    "xcassets",
+    "xcdatamodeld",
+    "xcframework",
+    "xcodeproj",
+    "xcworkspace",
+];
+
+/// `true` for a folder that counts as one item, without contents: an app, a
+/// photo library... Only macOS has them. By name, because asking the system
+/// about every folder is slow and keeps memory.
+fn is_package(name: &str) -> bool {
+    cfg!(target_os = "macos") && has_package_extension(name)
+}
+
+fn has_package_extension(name: &str) -> bool {
+    match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => {
+            PACKAGES.iter().any(|p| p.eq_ignore_ascii_case(ext))
+        }
+        _ => false,
     }
 }
 
@@ -448,6 +522,30 @@ mod tests {
             // Nothing changed: nothing to do.
             assert!(tree.plan(&ix, &[change(t.0.clone(), true)]).is_empty());
         }
+    }
+
+    #[test]
+    fn packages_are_known_by_extension() {
+        for name in ["Safari.app", "Photos Library.photoslibrary", "a.b.APP"] {
+            assert!(has_package_extension(name), "{name}");
+        }
+        for name in ["app", ".app", "notes.d", "my.apps", "Application"] {
+            assert!(!has_package_extension(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn packages_are_one_item_on_macos() {
+        let t = Temp::new("package");
+        t.file("Some.app/Contents/run");
+        let mut tree = Tree::new(&t.0, &[]);
+        let ix = scan(&mut tree);
+        let inside = paths(&ix).iter().any(|p| p.ends_with("/run"));
+        assert_eq!(inside, !cfg!(target_os = "macos"));
+        t.file("Some.app/Contents/new");
+        let contents = t.0.join("Some.app/Contents");
+        let plan = tree.plan(&ix, &[change(contents, true)]);
+        assert_eq!(plan.is_empty(), cfg!(target_os = "macos"));
     }
 
     #[test]
