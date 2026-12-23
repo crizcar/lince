@@ -29,7 +29,7 @@ jobs:
       matrix:
         include:
           - { name: new, ref: "" }
-          - { name: old, ref: 458f01c } # 0.1.0, before there was an installer
+          - { name: old, ref: 458f01c93a3c96e85a29870e5e10ea03d4b919de } # 0.1.0, before there was an installer
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
