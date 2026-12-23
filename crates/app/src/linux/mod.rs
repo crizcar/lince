@@ -145,6 +145,7 @@ impl App {
         let screen = match ScreenSearch::new(engine.screen_options()) {
             Ok(s) => {
                 let post = post_elements;
+                s.set_listener(|event| eprintln!("lince: screen search: {event:?}"));
                 s.set_lister(move |items| post(Message::Elements(items)));
                 Some(s)
             }

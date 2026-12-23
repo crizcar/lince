@@ -120,7 +120,8 @@ impl ScreenSearch {
     /// Label the active window, or close the labels if they are up.
     pub fn trigger(&self) {
         let mut inner = self.inner.borrow_mut();
-        if matches!(inner.phase, Phase::Idle) {
+        // "Nothing to click" is no reason to have to ask twice.
+        if matches!(inner.phase, Phase::Idle | Phase::Toast { .. }) {
             inner.scan();
         } else {
             inner.close();

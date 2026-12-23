@@ -10,7 +10,8 @@ log = open(f"{OUT}/gsd.log", "w")
 gsd = subprocess.Popen(["/usr/libexec/gsd-media-keys", "-v"], env={**g.x11_env(), "G_MESSAGES_DEBUG": "media-keys-plugin"}, stdout=log, stderr=log)
 time.sleep(2)
 l = Lince(env); lince = lambda: g.focus().startswith("lince|")
-until(lince, 5); l.remote("--toggle"); time.sleep(2)
+time.sleep(3)
+if lince(): l.remote("--toggle"); time.sleep(1)
 ok = 0
 for i in range(2):
     g.keys("space", hold=("ctrl", "alt"))

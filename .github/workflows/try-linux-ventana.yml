@@ -22,11 +22,13 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - name: Build (as a release, but with a faster link)
-        run: cargo build --release -p lince
+      - name: Build (static, as packaged, but with a faster link)
+        run: |
+          rustup target add x86_64-unknown-linux-musl
+          cargo build --release -p lince --target x86_64-unknown-linux-musl
         env: { CARGO_PROFILE_RELEASE_LTO: thin, CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16 }
       - uses: actions/upload-artifact@v7
-        with: { name: lince, path: target/release/lince, if-no-files-found: error }
+        with: { name: lince, path: target/x86_64-unknown-linux-musl/release/lince, if-no-files-found: error }
 
   x11:
     needs: build
@@ -43,7 +45,7 @@ jobs:
         with: { name: lince, path: bin }
       - run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends xvfb xdotool xclip xterm imagemagick x11-xserver-utils x11-xkb-utils \
+          sudo apt-get install -qy --no-install-recommends xvfb xdotool xclip xterm imagemagick x11-xserver-utils x11-xkb-utils x11-utils \
             dbus-daemon python3-gi libglib2.0-bin fonts-noto-core fonts-dejavu-core adwaita-icon-theme \
             at-spi2-core gir1.2-gtk-3.0 libatk-adaptor ${{ matrix.wm }}
       - run: |

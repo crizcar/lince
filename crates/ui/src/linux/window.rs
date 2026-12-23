@@ -74,6 +74,7 @@ x11rb::atom_manager! {
         _NET_WM_STATE_SKIP_PAGER,
         _NET_WM_STATE_SKIP_TASKBAR,
         _NET_WM_WINDOW_TYPE,
+        _NET_WM_WINDOW_TYPE_DIALOG,
         _NET_WM_WINDOW_TYPE_UTILITY,
     }
 }
@@ -265,11 +266,6 @@ impl Display {
             atoms.WM_PROTOCOLS,
             AtomEnum::ATOM,
             &[atoms.WM_DELETE_WINDOW],
-        )?;
-        set32(
-            atoms._NET_WM_WINDOW_TYPE,
-            AtomEnum::ATOM,
-            &[atoms._NET_WM_WINDOW_TYPE_UTILITY],
         )?;
         set32(atoms._NET_WM_PID, AtomEnum::CARDINAL, &[std::process::id()])?;
         // No title bar.
@@ -608,6 +604,20 @@ impl Inner {
         self.search();
         self.request_icons();
         x.set_size_hints((!ask).then_some(position), size)?;
+        // GNOME leaves utility windows where they are and puts dialogs on
+        // the monitor in use.
+        let kind = if ask {
+            x.atoms._NET_WM_WINDOW_TYPE_DIALOG
+        } else {
+            x.atoms._NET_WM_WINDOW_TYPE_UTILITY
+        };
+        x.conn.change_property32(
+            PropMode::REPLACE,
+            x.window,
+            x.atoms._NET_WM_WINDOW_TYPE,
+            AtomEnum::ATOM,
+            &[kind],
+        )?;
         x.conn.change_property32(
             PropMode::REPLACE,
             x.window,

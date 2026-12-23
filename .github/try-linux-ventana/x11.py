@@ -9,6 +9,7 @@ desk_log = open(f"{OUT}/desk.log", "w+")
 desk = subprocess.Popen(["/usr/bin/python3", f"{here}/fakedesk.py"], stdin=subprocess.PIPE, stdout=desk_log, text=True)
 if wm:
     subprocess.Popen([wm], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+if wm: check("the window manager is ready", until(lambda: "0x" in sh("xprop", "-root", "_NET_SUPPORTING_WM_CHECK"), 15))
 subprocess.run(["xsetroot", "-solid", "#35507a"])
 time.sleep(1.5)
 base = tempfile.mkdtemp()
@@ -132,13 +133,14 @@ print("ms from asking to having the focus:", [round(t) for t in times])
 demo = subprocess.Popen(["/usr/bin/python3", f"{here}/demo_window.py"], stdout=desk_log, stderr=subprocess.DEVNULL, text=True)
 if until(lambda: sh("xdotool", "search", "--onlyvisible", "--name", "^Demo$"), 8):
     time.sleep(1.5); sh("xdotool", "windowfocus", "--sync", sh("xdotool", "search", "--onlyvisible", "--name", "^Demo$").split("\n")[0])
-    for turn in range(2):
-        key("ctrl+m"); time.sleep(2 if turn == 0 else 1.2); shot(f"7-labels-{turn}")
+    for turn in range(5):
+        key("ctrl+m"); time.sleep(2 if turn == 0 else 0.8); shot(f"7-labels-{turn}")
         # Top to bottom, left to right: "a" is the first button.
         key("a"); time.sleep(0.6)
         check(f"typing a label clicks ({turn})", until(lambda: len(desk_said("CLICKED Uno")) == turn + 1, 3), desk_said("CLICKED"))
-    key("ctrl+m"); time.sleep(1.2); key("Escape"); time.sleep(0.3); key("space"); time.sleep(0.3)
-    check("Escape takes the labels away and gives the keyboard back", True)
+    key("ctrl+m"); time.sleep(1.2); key("Escape"); time.sleep(0.3)
+    before = len(desk_said("CLICKED")); key("space"); time.sleep(0.3)
+    check("Escape takes the labels away and gives the keyboard back", len(desk_said("CLICKED")) == before + 1)
     shot("8-after-labels")
 else:
     check("the demo window opens", False)
