@@ -13,7 +13,11 @@ concurrency:
 
 jobs:
   app:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -37,7 +41,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: app
+          name: app-${{ matrix.os }}
           path: |
             out
             run.txt
