@@ -11,9 +11,8 @@ if ($shell -eq [IntPtr]::Zero) { Start-Process explorer; Start-Sleep 8; Write-Ho
 if ($PlainDesktop) {
   Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' AutoRestartShell 0
   Get-Process explorer | Stop-Process -Force
-  $who = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
-  $null = Register-ScheduledTask 'plain-explorer' -Action (New-ScheduledTaskAction -Execute "$env:SystemRoot\explorer.exe") -Principal $who
-  Start-ScheduledTask 'plain-explorer'
+  # The runner's account always gets administrator rights: ask for a token without them.
+  runas /trustlevel:0x20000 "$env:SystemRoot\explorer.exe"
   $null = Until 30 { [W]::GetShellWindow() -ne [IntPtr]::Zero }
   Start-Sleep 5
 }
@@ -27,7 +26,6 @@ Write-Host "lince: $([Integrity]::Of($p.Id)); desktop: $([Integrity]::Of($explor
 Check 'index saved' (Until 180 { Test-Path (Join-Path $env:LOCALAPPDATA 'lince\cache\files-C.idx') })
 Start-Sleep 5
 Mem $p 'started'
-if ($PlainDesktop) { Check 'the desktop is not elevated' ([Integrity]::Of($explorer) -eq 'not elevated') }
 Shot '01-started'
 # The first run shows itself.
 Check 'the welcome shows by itself' (Until 5 { Launcher-Visible })
@@ -53,6 +51,8 @@ Start-Sleep 6; Shot '06-app-opened'
 Write-Host '--- usage.toml after opening an app'; if (Test-Path $usage) { Get-Content $usage }
 Check 'the app is in usage.toml' ((Test-Path $usage) -and ([regex]::Matches((Get-Content $usage -Raw), 'count').Count -ge 2))
 Write-Host "owner of usage.toml: $((Get-Acl $usage).Owner)"
+# A file written with administrator rights would belong to Administrators.
+if ($PlainDesktop) { Check 'written as the plain user' ((Get-Acl $usage).Owner -notmatch 'Administrators') }
 Start-Sleep 40
 Mem $p 'idle after use'
 $null = [W]::PostMessageW((Find-Window 'lince.main.8d2f6c41'), 0x10, 0, 0)

@@ -91,10 +91,10 @@ struct App {
     notifier: Arc<Notifier>,
     usage: SharedUsage,
     hotkeys: RefCell<Vec<Registered>>,
-    /// What was last said about hotkeys that are taken, and whether the
-    /// balloon on screen says it: then a click on it offers other ones.
-    hotkeys_taken: RefCell<Vec<String>>,
-    balloon_offers_hotkeys: Cell<bool>,
+    /// Another program has one of our hotkeys: a click on a balloon offers
+    /// other ones. On any balloon, because a later one may have replaced the
+    /// one that says so.
+    hotkey_taken: Cell<bool>,
     /// The app catalog is still loading (the tooltip says so until then).
     apps_loaded: Cell<bool>,
     /// Latest file index status for the tooltip.
@@ -205,7 +205,7 @@ pub fn run(first: Option<Remote>) -> i32 {
     .ok();
 
     let mut hotkeys = Vec::new();
-    let hotkeys_taken = apply_hotkeys(hwnd, &config, &i18n, &notifier, &mut hotkeys);
+    let hotkey_taken = apply_hotkeys(hwnd, &config, &i18n, &notifier, &mut hotkeys);
     if loaded.created {
         host.set_tips(welcome_tips(&config, &hotkeys, &i18n));
     }
@@ -222,8 +222,7 @@ pub fn run(first: Option<Remote>) -> i32 {
         notifier,
         usage,
         hotkeys: RefCell::new(hotkeys),
-        hotkeys_taken: RefCell::new(hotkeys_taken),
-        balloon_offers_hotkeys: Cell::new(false),
+        hotkey_taken: Cell::new(hotkey_taken),
         apps_loaded: Cell::new(false),
         index_tip: RefCell::new(None),
         shut_down: Cell::new(false),
@@ -413,16 +412,16 @@ fn push_config_warnings(notifier: &Notifier, i18n: &I18n, warnings: &[String]) {
 /// Make the registered hotkeys match `config`. Used at startup (nothing is
 /// registered yet) and on reload. A hotkey that cannot be registered (taken
 /// by another program) gets its previous binding back, so a reload never
-/// leaves a gap; unchanged hotkeys are not touched. Returns what it told the
-/// user about the ones that are taken.
+/// leaves a gap; unchanged hotkeys are not touched. Returns whether
+/// another program has one of them.
 fn apply_hotkeys(
     hwnd: HWND,
     config: &Config,
     i18n: &I18n,
     notifier: &Notifier,
     current: &mut Vec<Registered>,
-) -> Vec<String> {
-    let mut taken = Vec::new();
+) -> bool {
+    let mut taken = false;
     let mut wanted = Vec::new();
     for (id, text) in [
         (hotkeys::ID_LAUNCHER, &config.hotkeys.launcher),
@@ -478,9 +477,11 @@ fn apply_hotkeys(
                     hotkeys::ID_SCREEN => "windows.hotkey_taken_screen",
                     _ => "windows.hotkey_taken",
                 };
-                let notice = i18n.t_args(key, &[("hotkey", &welcome::key_label(text, i18n))]);
-                notifier.push(notice.clone(), Severity::Warning);
-                taken.push(notice);
+                notifier.push(
+                    i18n.t_args(key, &[("hotkey", &welcome::key_label(text, i18n))]),
+                    Severity::Warning,
+                );
+                taken = true;
                 // Back to the old key rather than none at all.
                 if let Some(old) = released.iter().find(|r| r.id == id)
                     && hotkeys::register(hwnd, old.id, old.binding).is_ok()
@@ -642,7 +643,7 @@ impl App {
             // Mouse moves over the icon arrive here too: they are not activity.
             WM_APP_TRAY => match (lparam.0 as u32) & 0xFFFF {
                 NIN_SELECT | tray::NIN_KEYSELECT => self.show_launcher(),
-                NIN_BALLOONUSERCLICK if self.balloon_offers_hotkeys.get() => self.hotkeys_menu(),
+                NIN_BALLOONUSERCLICK if self.hotkey_taken.get() => self.hotkeys_menu(),
                 WM_CONTEXTMENU => {
                     self.schedule_idle_trim();
                     self.tray_menu();
@@ -661,9 +662,6 @@ impl App {
             WM_APP_NOTIFY => {
                 // One balloon per drain: a new one replaces the one on screen.
                 if let Some((text, severity)) = self.notifier.drain_merged() {
-                    let taken = self.hotkeys_taken.borrow();
-                    self.balloon_offers_hotkeys
-                        .set(taken.iter().any(|t| text.contains(t.as_str())));
                     self.tray.balloon(self.i18n.t("app.name"), &text, severity);
                 }
             }
@@ -896,7 +894,7 @@ impl App {
             &self.notifier,
             &mut self.hotkeys.borrow_mut(),
         );
-        *self.hotkeys_taken.borrow_mut() = taken;
+        self.hotkey_taken.set(taken);
     }
 
     /// Let the user pick other hotkeys. The one in use is checked, and those
