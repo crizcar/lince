@@ -169,20 +169,16 @@ fn measure_fifty_thousand_folders() {
             .filter_map(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok())
             .sum::<u64>()
     };
+    // Kernel memory that is in use for good: what can be dropped, is.
     let kernel = || {
-        let t = fs::read_to_string("/proc/slabinfo").unwrap_or_default();
-        let kib = |name: &str| {
-            t.lines()
-                .filter_map(|l| {
-                    let mut f = l.split_whitespace();
-                    let this = f.next()?;
-                    let n: u64 = f.nth(1)?.parse().ok()?;
-                    let size: u64 = f.next()?.parse().ok()?;
-                    (this == name).then_some(n * size / 1024)
-                })
-                .sum::<u64>()
-        };
-        (kib("inotify_inode_mark"), kib("ext4_inode_cache"))
+        // Folders are let go one level at a time.
+        for _ in 0..10 {
+            let _ = fs::write("/proc/sys/vm/drop_caches", "2");
+        }
+        let t = fs::read_to_string("/proc/meminfo").unwrap_or_default();
+        let slab = t.lines().find(|l| l.starts_with("Slab:"));
+        slab.and_then(|l| l.split_whitespace().nth(1)?.parse::<i64>().ok())
+            .unwrap_or(0)
     };
     let base = std::env::temp_dir().join(format!("lince-many-{}", std::process::id()));
     let _ = fs::remove_dir_all(&base);
@@ -196,7 +192,6 @@ fn measure_fifty_thousand_folders() {
     println!("private KiB before: {}", memory());
     let (tx, rx) = mpsc::channel();
     let start = Instant::now();
-    let slab = kernel();
     let src = FileSource::start(
         FileIndexOptions {
             roots: vec![base.clone()],
@@ -229,7 +224,45 @@ fn measure_fifty_thousand_folders() {
         super::IN_USE.load(super::Ordering::Relaxed),
         memory()
     );
-    println!("kernel KiB (marks, inodes): {slab:?} -> {:?}", kernel());
+    let watching = kernel();
     src.stop();
+    println!("kernel KiB for the watches: {}", watching - kernel());
     fs::remove_dir_all(&base).unwrap();
+}
+
+/// With more folders than watches, the outer ones are followed at once and
+/// the rest is compared now and then. Run it alone, with a small
+/// `fs.inotify.max_user_watches`.
+#[test]
+#[ignore]
+fn too_few_watches() {
+    let limit = super::limit();
+    assert!(limit < 10_000, "lower fs.inotify.max_user_watches first");
+    super::RECHECK.store(8000, super::Ordering::Relaxed);
+    let f = Fixture::new("few", |r| {
+        for i in 0..limit * 2 {
+            fs::create_dir_all(r.join(format!("top{}/mid/d{i}", i % 10))).unwrap();
+        }
+    });
+    let r = f.root();
+    std::thread::sleep(Duration::from_secs(1));
+    let used = super::IN_USE.load(super::Ordering::Relaxed);
+    assert!(used <= limit && used > limit / 2, "{used} of {limit}");
+    let start = Instant::now();
+    fs::write(r.join("top3/mid/outer"), "").unwrap();
+    f.wait("outer", &["top3/mid/outer"]);
+    println!("outer folder: {:?}", start.elapsed());
+    // One in each group: a quarter of the folders or more have no watch.
+    let inner: Vec<String> = (0..10).map(|i| format!("top{i}/mid/d{i}/inner")).collect();
+    for file in &inner {
+        fs::write(r.join(file), "").unwrap();
+    }
+    std::thread::sleep(Duration::from_millis(1500));
+    let early = f.find("inner").len();
+    assert!((1..10).contains(&early), "{early} of 10 had a watch");
+    f.wait(
+        "inner",
+        &inner.iter().map(String::as_str).collect::<Vec<_>>(),
+    );
+    println!("inner folder: {:?}", start.elapsed());
 }

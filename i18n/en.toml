@@ -95,6 +95,9 @@ autostart_move = "Move lince to the Applications folder first, open it from ther
 screen_permission = "To click with the keyboard, lince needs the Accessibility permission. Turn on lince in the list that opened, then press the shortcut again."
 screen_permission_lost = "macOS dropped the Accessibility permission because lince was updated. In the list that opened, select lince, remove it with the − button, add it again with + and turn it on."
 
+[windows]
+autostart_other_user = "Not installed: your account is not an administrator, so Windows cannot start lince for you by itself. Open it from the Start menu."
+
 [linux]
 broken_entry = "the app is not installed correctly"
 no_terminal = "it needs a terminal and none was found"

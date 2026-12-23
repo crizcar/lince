@@ -300,6 +300,28 @@ pub fn write_atomic(path: &Path, contents: &str) -> io::Result<()> {
     fs::rename(&tmp, path)
 }
 
+/// Delete lince's own folders: settings, history and caches. Runs as the
+/// desktop user, like every write to the profile (see [`user`]): a link
+/// planted there must not make an elevated uninstaller delete something else.
+/// Every folder is tried; the first error is returned.
+pub fn delete_user_data(paths: &Paths) -> io::Result<()> {
+    let _user = user::AsUser::begin()?;
+    let mut result = Ok(());
+    for file in [
+        &paths.config,
+        &paths.usage,
+        &paths.apps_cache,
+        &paths.index_cache,
+    ] {
+        let Some(dir) = file.parent() else { continue };
+        match fs::remove_dir_all(dir) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound && result.is_ok() => result = Err(e),
+            _ => {}
+        }
+    }
+    result
+}
+
 /// The UI language code: the configured one, or the system's for `"auto"`.
 pub fn language_code(setting: &str, system_locale: impl FnOnce() -> Option<String>) -> String {
     let setting = setting.trim();
@@ -450,6 +472,31 @@ mod tests {
             .map(|e| e.unwrap().file_name())
             .collect();
         assert_eq!(names, ["apps.cache"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn delete_user_data_removes_only_lince_folders() {
+        let dir = temp_dir("delete");
+        let paths = Paths {
+            config: dir.join("roaming/lince/config.toml"),
+            usage: dir.join("local/lince/usage.toml"),
+            apps_cache: dir.join("local/lince/apps.cache"),
+            index_cache: dir.join("local/lince/cache"),
+        };
+        fs::create_dir_all(paths.config.parent().unwrap()).unwrap();
+        fs::create_dir_all(&paths.index_cache).unwrap();
+        fs::write(&paths.config, "x").unwrap();
+        fs::write(&paths.usage, "x").unwrap();
+        fs::write(paths.index_cache.join("files-C.idx"), "x").unwrap();
+        fs::write(dir.join("local/other.txt"), "x").unwrap();
+
+        delete_user_data(&paths).unwrap();
+        assert!(!dir.join("roaming/lince").exists());
+        assert!(!dir.join("local/lince").exists());
+        assert!(dir.join("local/other.txt").exists());
+        // Nothing left to delete is not an error.
+        delete_user_data(&paths).unwrap();
         let _ = fs::remove_dir_all(&dir);
     }
 

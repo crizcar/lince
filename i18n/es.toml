@@ -95,6 +95,9 @@ autostart_move = "Primero mueve lince a la carpeta Aplicaciones, ábrelo desde a
 screen_permission = "Para hacer clic con el teclado, lince necesita el permiso de Accesibilidad. Activa lince en la lista que se abrió y vuelve a pulsar el atajo."
 screen_permission_lost = "macOS quitó el permiso de Accesibilidad porque lince se actualizó. En la lista que se abrió, selecciona lince, quítalo con el botón −, agrégalo de nuevo con + y actívalo."
 
+[windows]
+autostart_other_user = "No se instaló: tu cuenta no es administradora, así que Windows no puede iniciar lince por ti. Ábrelo desde el menú Inicio."
+
 [linux]
 broken_entry = "la aplicación no está bien instalada"
 no_terminal = "necesita una terminal y no se encontró ninguna"

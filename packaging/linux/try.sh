@@ -1,12 +1,12 @@
 #!/bin/sh
 # Tests install.sh and the packages inside a container, as root. The files of
-# dist/ are in /dist and also served at http://localhost:8000.
+# dist/ are in /dist and also served at http://127.0.0.1:8000.
 
 set -eu
 
 installer() { sh /dist/install.sh "$@"; }
 fail() { echo "FAILED: $*" >&2 && exit 1; }
-export LINCE_BASE_URL=http://localhost:8000
+export LINCE_BASE_URL=http://127.0.0.1:8000
 
 if ! command -v curl >/dev/null && ! command -v wget >/dev/null; then
     # Said clearly when there is nothing to download with.
@@ -28,7 +28,7 @@ bin="$HOME/.local/bin/lince"
 cat /dist/install.sh | sh
 "$bin" --version
 grep "^Exec=\"$bin\" --toggle$" "$HOME/.local/share/applications/lince.desktop"
-LANG=es_CL.UTF-8 installer | grep "quedó instalado"
+LC_ALL=es_CL.UTF-8 sh /dist/install.sh | grep "quedó instalado"
 [ -z "$(find "$HOME" -name '*.new')" ] || fail "left something behind"
 
 echo "--- replaces one that is running"
@@ -50,7 +50,7 @@ sed 's/^[0-9a-f]\{8\}/00000000/' /dist/SHA256SUMS >/tmp/bad/SHA256SUMS
 cp /dist/*.tar.gz /tmp/bad/
 if command -v curl >/dev/null; then
     before=$(ls -l "$bin")
-    if LINCE_BASE_URL=file:///tmp/bad installer; then fail "installed a damaged file"; fi
+    if LINCE_BASE_URL=file:///tmp/bad sh /dist/install.sh; then fail "installed a damaged file"; fi
     [ "$before" = "$(ls -l "$bin")" ] || fail "changed the installed one"
 fi
 
