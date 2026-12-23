@@ -1,0 +1,77 @@
+name: try-linux-datos
+
+on:
+  push:
+    branches: ["v02/linux-datos"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: try-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, os: ubuntu-24.04 }
+          - { arch: aarch64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add ${{ matrix.arch }}-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --target ${{ matrix.arch }}-unknown-linux-musl
+      - run: |
+          cp target/${{ matrix.arch }}-unknown-linux-musl/release/lince .
+          file lince; ls -l lince
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bin-${{ matrix.arch }}
+          path: lince
+
+  start:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        image: ["debian:10", "ubuntu:18.04", "fedora:latest", "archlinux:latest", "opensuse/leap:15.6", "alpine:latest"]
+        exclude:
+          - { arch: aarch64, image: "archlinux:latest" }
+    runs-on: ${{ matrix.arch == 'x86_64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: bin-${{ matrix.arch }}
+      - run: chmod +x lince && docker run --rm -v "$PWD:/w:ro" ${{ matrix.image }} /w/lince --version
+
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests on musl, optimized
+        run: cargo test --release --target x86_64-unknown-linux-musl -p lince-source-files -p lince-source-apps -p lince-ui --no-fail-fast
+      - name: 50,000 folders
+        run: |
+          sysctl fs.inotify
+          bin=$(ls target/x86_64-unknown-linux-musl/release/deps/lince_source_files-* | grep -v '\.d$' | head -1)
+          sudo mkdir -p /mnt/t && sudo TMPDIR=/mnt/t $bin --ignored --nocapture measure_fifty
+      - name: Apps of a desktop
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends nautilus gedit gnome-calculator vim htop yaru-theme-icon adwaita-icon-theme shared-mime-info xdg-utils dbus-x11 xvfb > /dev/null
+          export LANG=es_CL.UTF-8 XDG_CURRENT_DESKTOP=ubuntu:GNOME
+          cargo run --release --target x86_64-unknown-linux-musl -p lince-source-apps --example list

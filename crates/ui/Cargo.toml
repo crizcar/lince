@@ -41,6 +41,7 @@ features = [
 
 [target.'cfg(target_os = "linux")'.dependencies]
 cosmic-text.workspace = true
+resvg.workspace = true
 rustix.workspace = true
 tiny-skia.workspace = true
 x11rb = { workspace = true, features = ["randr", "shape", "xkb"] }
