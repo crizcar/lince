@@ -111,6 +111,21 @@ fn follows_files_and_folders() {
     fs::create_dir_all(r.join("back")).unwrap();
     fs::write(r.join("back/walrus5"), "").unwrap();
     f.wait("walrus", &["back/walrus5"]);
+    // The new one is followed too.
+    fs::write(r.join("back/walrus6"), "").unwrap();
+    f.wait("walrus", &["back/walrus5", "back/walrus6"]);
+    // The same with a folder inside, which keeps its name as well.
+    fs::create_dir_all(r.join("back/in")).unwrap();
+    fs::write(r.join("back/in/walrus7"), "").unwrap();
+    f.wait(
+        "walrus",
+        &["back/in/walrus7", "back/walrus5", "back/walrus6"],
+    );
+    fs::remove_dir_all(r.join("back")).unwrap();
+    fs::create_dir_all(r.join("back/in")).unwrap();
+    f.wait("walrus", &[]);
+    fs::write(r.join("back/in/walrus8"), "").unwrap();
+    f.wait("walrus", &["back/in/walrus8"]);
 }
 
 /// More events than the kernel queues (16384 by default) in one go.

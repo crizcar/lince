@@ -121,6 +121,8 @@ impl Drop for Watches {
 struct Batch {
     /// Watches with changes.
     watches: BTreeSet<i32>,
+    /// Folders that appeared: the watch of the parent, and the name.
+    made: BTreeSet<(i32, String)>,
     /// The kernel dropped changes: anything may have.
     lost: bool,
     root_gone: bool,
@@ -159,12 +161,16 @@ fn watch_within(to: &mut Follower<'_>, limit: usize) -> io::Result<()> {
 
     let mut checked = Instant::now();
     let mut rest = BATCH;
+    // When the batch before this one began.
+    let mut before = to.scanned;
+    let mut now = before;
     let recheck = Duration::from_millis(RECHECK_MS.into());
     loop {
         let timeout = w.partial.then(|| recheck.saturating_sub(checked.elapsed()));
         if !wait(to.stop, &w.fd, timeout)? {
             return Ok(());
         }
+        before = std::mem::replace(&mut now, SystemTime::now());
         let mut batch = Batch::default();
         let until = Instant::now() + rest;
         loop {
@@ -183,22 +189,69 @@ fn watch_within(to: &mut Follower<'_>, limit: usize) -> io::Result<()> {
         }
         let start = Instant::now();
         let recheck_now = w.partial && checked.elapsed() >= recheck;
-        let changed = if batch.lost || recheck_now {
+        if batch.lost {
+            // Any folder may be another one with the same name by now, which
+            // has no watch.
             checked = start;
-            vec![Changed {
-                path: to.root.into(),
-                deep: true,
-            }]
+            follow(to, &mut w, vec![deep(to.root.into())]);
+            let folders = to.folders();
+            let again = add_all(to, &mut w, &folders, Some(before - CLOCK_SLACK));
+            follow(to, &mut w, again);
         } else {
-            changed_folders(to, &mut w, &batch.watches)
-        };
-        follow(to, &mut w, changed);
+            let mut changed = changed_folders(to, &mut w, &batch.watches);
+            let replaced = replaced_folders(to, &w, &batch.made);
+            changed.extend(replaced.iter().cloned().map(deep));
+            if recheck_now {
+                checked = start;
+                changed = vec![deep(to.root.into())];
+            }
+            follow(to, &mut w, changed);
+            if !replaced.is_empty() {
+                let folders = to.folders_at(&replaced, true);
+                let again = add_all(to, &mut w, &folders, None);
+                follow(to, &mut w, again);
+            }
+        }
         rest = (start.elapsed() * REST).clamp(BATCH, LONGEST_REST);
     }
 }
 
 fn shallow(path: PathBuf) -> Changed {
     Changed { path, deep: false }
+}
+
+fn deep(path: PathBuf) -> Changed {
+    Changed { path, deep: true }
+}
+
+/// Of the folders that appeared, those the index already has: they were
+/// deleted and made again (or replaced), so for the index nothing happened,
+/// but their contents are others and nobody watches them.
+fn replaced_folders(
+    to: &Follower<'_>,
+    w: &Watches,
+    made: &BTreeSet<(i32, String)>,
+) -> Vec<PathBuf> {
+    let mut path = String::new();
+    let mut paths = Vec::new();
+    for (wd, name) in made {
+        match w.record(*wd) {
+            0 => {}
+            ROOT_RECORD => paths.push(to.root.join(name)),
+            r if to.folder_path(r, &mut path) => paths.push(Path::new(&path).join(name)),
+            _ => {}
+        }
+    }
+    if paths.is_empty() {
+        return paths;
+    }
+    let mut known = Vec::new();
+    for r in to.folders_at(&paths, false) {
+        if to.folder_path(r, &mut path) {
+            known.push(PathBuf::from(&path));
+        }
+    }
+    known
 }
 
 /// Update the index, and watch the folders that are new in it until there are
@@ -301,6 +354,13 @@ fn drain(w: &mut Watches, batch: &mut Batch) -> io::Result<()> {
                 Ok(e) if e.events().contains(ReadFlags::IGNORED) => gone.push(e.wd()),
                 Ok(e) => {
                     batch.watches.insert(e.wd());
+                    let appeared = ReadFlags::CREATE | ReadFlags::MOVED_TO;
+                    if e.events().contains(ReadFlags::ISDIR)
+                        && e.events().intersects(appeared)
+                        && let Some(name) = e.file_name().and_then(|n| n.to_str().ok())
+                    {
+                        batch.made.insert((e.wd(), name.to_string()));
+                    }
                 }
                 Err(Errno::AGAIN) => break,
                 Err(Errno::INTR) => {}
