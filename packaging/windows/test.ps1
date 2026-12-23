@@ -35,7 +35,6 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 public static class Native {
-    [DllImport("user32.dll")] public static extern IntPtr GetShellWindow();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string type, string title);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
     [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr process);
@@ -94,33 +93,6 @@ function Uninstall([string]$log, [string[]]$more = @()) {
     $code = RunAndWait "$app\unins000.exe" (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$Output\$log.log") + $more)
     Check "uninstaller exits with 0 ($log)" ($code -eq 0)
 }
-# The desktop of the runner is elevated, unlike on a normal PC. A new logon of
-# the same user gets the usual filtered token, so start Explorer again with
-# one. Returns whether that worked; if not, the elevated desktop comes back.
-function UseNormalDesktop {
-    $policies = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
-    Set-ItemProperty $policies FilterAdministratorToken 1
-    Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' AutoRestartShell 0
-    # Throwaway machine, throwaway password.
-    $password = ConvertTo-SecureString "Aa1!$([guid]::NewGuid())" -AsPlainText -Force
-    Set-LocalUser $env:USERNAME -Password $password
-    $user = [pscredential]::new("$env:COMPUTERNAME\$env:USERNAME", $password)
-    Get-Process explorer | Stop-Process -Force
-    [void](WaitFor { -not (Get-Process explorer -ErrorAction SilentlyContinue) })
-    try { Start-Process "$env:SystemRoot\explorer.exe" -Credential $user -WorkingDirectory $env:SystemRoot } catch { Write-Host "explorer: $_" }
-    Start-Sleep 5
-    $explorer = Get-Process explorer -ErrorAction SilentlyContinue | Select-Object -First 1
-    Screenshot 'desktop'
-    if ($explorer -and [Native]::GetShellWindow() -ne [IntPtr]::Zero) {
-        $elevated = [Native]::Elevated($explorer.Handle)
-        Write-Host "explorer $($explorer.Id) elevated: $elevated"
-        return -not $elevated
-    }
-    Write-Host 'explorer did not stay open'
-    Start-Process "$env:SystemRoot\explorer.exe"
-    Start-Sleep 5
-    return $false
-}
 function LogSays([string]$log, [string]$text) { [bool](Select-String -Path "$Output\$log.log" -SimpleMatch $text -Quiet) }
 
 function CheckInstalled([bool]$autostart = $true) {
@@ -151,14 +123,17 @@ $setup = InstallerIn $Package
 
 switch ($Scenario) {
     'fresh' {
-        # Opened later through lince: writes down which rights it got.
-        $report = "$env:PUBLIC\lince-rights.txt"
-        $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:ProgramData\Microsoft\Windows\Start Menu\Programs\zzrights.lnk")
-        $link.TargetPath = "$env:SystemRoot\System32\cmd.exe"
-        $link.Arguments = "/c whoami /groups > `"$report`""
+        # Opened later through lince: writes down which program started it.
+        # The desktop of the runner is itself elevated, so its rights would
+        # say nothing; on a normal PC a child of Explorer is not elevated.
+        $report = "$env:PUBLIC\lince-parent.txt"
+        $probe = "$env:PUBLIC\lince-parent.ps1"
+        Set-Content $probe "(Get-Process -Id (Get-CimInstance Win32_Process -Filter ""ProcessId=`$PID"").ParentProcessId).Name | Set-Content '$report'"
+        $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:ProgramData\Microsoft\Windows\Start Menu\Programs\zzparent.lnk")
+        $link.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+        $link.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$probe`""
         $link.Save()
 
-        $normalDesktop = UseNormalDesktop
         Install $setup 'fresh-install'
         CheckInstalled
         Check 'settings were created' (WaitFor { Test-Path "$settings\config.toml" })
@@ -167,15 +142,17 @@ switch ($Scenario) {
         Start-Process $exe '--toggle'
         Start-Sleep 2
         Screenshot 'fresh-launcher'
-        Keys 'zzrights'
+        Keys 'zzparent'
         Start-Sleep 2
         Screenshot 'fresh-search'
         Keys '{ENTER}'
         Check 'lince opened the result' (WaitFor { (Test-Path $report) -and (Get-Item $report).Length -gt 0 })
         Start-Sleep 1
-        $notElevated = (Get-Content $report -Raw) -match 'S-1-16-8192'
+        Check 'Explorer started it, not the elevated lince' ((Get-Content $report -Raw).Trim() -eq 'explorer')
 
-        Write-Host "private memory: $([math]::Round((Lince)[0].PrivateMemorySize64 / 1MB, 1)) MB"
+        Write-Host "private memory after use: $([math]::Round((Lince)[0].PrivateMemorySize64 / 1MB, 1)) MB"
+        Start-Sleep 38 # lince gives memory back 30 to 35 s after the last use
+        Write-Host "private memory at rest: $([math]::Round((Lince)[0].PrivateMemorySize64 / 1MB, 1)) MB"
         Stop-Process -Id (LinceId) -Force
         Check 'lince can be stopped' (WaitFor { (Lince).Count -eq 0 })
         Start-ScheduledTask lince
@@ -194,10 +171,6 @@ switch ($Scenario) {
         CheckRemoved
         Check 'settings are deleted when asked' (-not (Test-Path $settings))
         Check 'history and caches are deleted when asked' (-not (Test-Path $state))
-
-        # Last, so that a runner that cannot do this still checks the rest.
-        Check 'the desktop was not elevated, as on a normal PC' $normalDesktop
-        Check 'what lince opened was not elevated' $notElevated
     }
 
     'upgrade' {
@@ -278,7 +251,7 @@ switch ($Scenario) {
             $code = RunAndWait winget @('install', '--manifest', "`"$local`"", '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
             Check 'winget installs it' ($code -eq 0)
             CheckInstalled
-            $code = RunAndWait winget @('uninstall', '--manifest', "`"$local`"", '--silent', '--disable-interactivity')
+            $code = RunAndWait winget @('uninstall', '--manifest', "`"$local`"", '--silent', '--accept-source-agreements', '--disable-interactivity')
             Check 'winget uninstalls it' ($code -eq 0)
             CheckRemoved
         } finally {
