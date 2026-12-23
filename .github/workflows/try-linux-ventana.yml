@@ -1,0 +1,154 @@
+name: Try Linux window
+
+on:
+  push:
+    branches: ["v02/linux-ventana"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: try-linux-ventana
+  cancel-in-progress: true
+
+env:
+  T: .github/try-linux-ventana
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build (static, as packaged, but with a faster link)
+        run: |
+          rustup target add x86_64-unknown-linux-musl
+          cargo build --release -p lince --target x86_64-unknown-linux-musl
+        env: { CARGO_PROFILE_RELEASE_LTO: thin, CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16 }
+      - uses: actions/upload-artifact@v7
+        with: { name: lince, path: target/x86_64-unknown-linux-musl/release/lince, if-no-files-found: error }
+
+  x11:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        wm: ["", openbox, xfwm4]
+    name: x11 ${{ matrix.wm }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with: { name: lince, path: bin }
+      - run: |
+          printf 'Acquire::http::Timeout "20";\nAcquire::Retries "5";\n' | sudo tee /etc/apt/apt.conf.d/99ci >/dev/null
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends xvfb xdotool xclip xterm imagemagick x11-xserver-utils x11-xkb-utils x11-utils \
+            dbus-daemon python3-gi libglib2.0-bin fonts-noto-core fonts-dejavu-core adwaita-icon-theme \
+            at-spi2-core gir1.2-gtk-3.0 libatk-adaptor ${{ matrix.wm }}
+      - run: |
+          chmod +x bin/lince; mkdir -p out
+          LINCE=bin/lince OUT=out timeout 180 xvfb-run -a -s "-screen 0 1600x900x24" dbus-run-session -- /usr/bin/python3 -u $T/x11.py ${{ matrix.wm }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "x11-${{ matrix.wm || 'bare' }}", path: out }
+
+  gnome:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with: { name: lince, path: bin }
+      - run: |
+          printf 'Acquire::http::Timeout "20";\nAcquire::Retries "5";\n' | sudo tee /etc/apt/apt.conf.d/99ci >/dev/null
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends gnome-shell gnome-settings-daemon xwayland \
+            dbus-daemon python3-gi gnome-text-editor libgl1-mesa-dri fonts-noto-core fonts-dejavu-core xdg-desktop-portal-gnome \
+            at-spi2-core gir1.2-gtk-3.0 gir1.2-gtk-4.0
+      - run: |
+          chmod +x bin/lince
+          LINCE=bin/lince OUT=$PWD/out bash $T/gnome-session.sh /usr/bin/python3 -u $T/on_gnome.py
+      - if: always()
+        name: Two monitors
+        run: |
+          rm -r ~/.config/lince || true
+          LINCE=bin/lince OUT=$PWD/out/two SECOND=1280x800 LIMIT=90 bash $T/gnome-session.sh /usr/bin/python3 -u $T/on_gnome_two.py
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "gnome-${{ matrix.os }}", path: out }
+
+  sway:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with: { name: lince, path: bin }
+      - run: |
+          printf 'Acquire::http::Timeout "20";\nAcquire::Retries "5";\n' | sudo tee /etc/apt/apt.conf.d/99ci >/dev/null
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends sway xwayland foot wtype grim dbus-daemon fonts-noto-core
+      - run: |
+          chmod +x bin/lince
+          LINCE=$PWD/bin/lince OUT=$PWD/out bash $T/sway-session.sh /usr/bin/python3 -u $PWD/$T/on_sway.py
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: sway, path: out }
+
+  # Is the shortcut there in every new session?
+  gnome-shortcut:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with: { name: lince, path: bin }
+      - run: |
+          printf 'Acquire::http::Timeout "20";\nAcquire::Retries "5";\n' | sudo tee /etc/apt/apt.conf.d/99ci >/dev/null
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends gnome-shell gnome-settings-daemon xwayland \
+            dbus-daemon python3-gi gnome-text-editor libgl1-mesa-dri fonts-noto-core
+      - run: |
+          chmod +x bin/lince; bad=0
+          for i in 1 2 3 4 5 6 7 8; do
+            LINCE=bin/lince OUT=$PWD/out/$i LIMIT=60 bash $T/gnome-session.sh /usr/bin/python3 -u $T/on_gnome_shortcut.py 2>/dev/null || bad=$((bad+1))
+          done
+          echo "$bad of 8 sessions failed"; exit $bad
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "gnome-shortcut-${{ matrix.os }}", path: out }
+
+  kde:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with: { name: lince, path: bin }
+      - run: |
+          printf 'Acquire::http::Timeout "20";\nAcquire::Retries "5";\n' | sudo tee /etc/apt/apt.conf.d/99ci >/dev/null
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends kwin-wayland libkf5globalaccel-bin xdg-desktop-portal xdg-desktop-portal-kde \
+            xwayland foot xdotool imagemagick dbus-daemon libglib2.0-bin libgl1-mesa-dri fonts-noto-core procps
+      - run: |
+          chmod +x bin/lince
+          LINCE=$PWD/bin/lince OUT=$PWD/out bash $T/kde-session.sh /usr/bin/python3 -u $PWD/$T/on_kde.py
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: kde, path: out }

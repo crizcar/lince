@@ -33,9 +33,10 @@ rustix = { version = "1.1", default-features = false, features = ["std", "event"
 
 # Linux
 x11rb = "0.14"
-tiny-skia = "0.12"
-cosmic-text = "0.19"
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd", "png-format"] }
+cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash", "fontconfig"] }
 zbus = { version = "6", default-features = false, features = ["default-rt", "proxy", "service"] }
+xkeysym = "0.2"
 resvg = { version = "0.51", default-features = false, features = ["svgz"] }
 
 # macOS

@@ -126,7 +126,7 @@ fn run_cli(cmd: Cli) -> i32 {
             "lince will start automatically at logon.",
         ),
         Cli::UninstallAutostart => report(
-            platform::autostart::uninstall(),
+            uninstall_autostart(),
             "lince will no longer start automatically.",
         ),
         Cli::DeleteUserData => report(
@@ -140,6 +140,13 @@ fn run_cli(cmd: Cli) -> i32 {
             2
         }
     }
+}
+
+fn uninstall_autostart() -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    return platform::autostart::uninstall_all();
+    #[cfg(not(target_os = "linux"))]
+    platform::autostart::uninstall()
 }
 
 fn main() {
