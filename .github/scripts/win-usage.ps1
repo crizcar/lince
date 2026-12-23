@@ -11,19 +11,32 @@ if ($shell -eq [IntPtr]::Zero) { Start-Process explorer; Start-Sleep 8; Write-Ho
 if ($PlainDesktop) {
   Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' AutoRestartShell 0
   Get-Process explorer | Stop-Process -Force
-  # The runner's account always gets administrator rights: ask for a token without them.
-  runas /trustlevel:0x20000 "$env:SystemRoot\explorer.exe"
-  $null = Until 30 { [W]::GetShellWindow() -ne [IntPtr]::Zero }
+  # The runner's account always has administrator rights, so the desktop is
+  # another user's, and lince's files are in a folder of that user.
+  $password = ConvertTo-SecureString "Aa1!$([guid]::NewGuid())" -AsPlainText -Force
+  $null = New-LocalUser plain -Password $password
+  Add-LocalGroupMember Users plain -ErrorAction SilentlyContinue
+  $null = New-Item -ItemType Directory C:\plain\Roaming, C:\plain\Local
+  icacls C:\plain /grant 'plain:(OI)(CI)F' /T | Out-Null
+  $env:APPDATA = 'C:\plain\Roaming'; $env:LOCALAPPDATA = 'C:\plain\Local'
+  $usage = 'C:\plain\Local\lince\usage.toml'
+  $cred = New-Object pscredential 'plain', $password
+  Start-Process "$env:SystemRoot\explorer.exe" -Credential $cred -WorkingDirectory C:\ -LoadUserProfile
+  $up = Until 60 { [W]::GetShellWindow() -ne [IntPtr]::Zero }
+  Get-CimInstance Win32_Process -Filter "name='explorer.exe'" | ForEach-Object { Write-Host "explorer $($_.ProcessId): $((Invoke-CimMethod $_ GetOwner).User)" }
+  Shot '00-plain-desktop'
+  Check 'a plain desktop started' $up
+  if (-not $up) { Finish }
   Start-Sleep 5
 }
-$doc = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'zzlinceprobe.txt'
+$doc = Join-Path $(if ($PlainDesktop) { 'C:\plain' } else { [Environment]::GetFolderPath('MyDocuments') }) 'zzlinceprobe.txt'
 Set-Content $doc 'probe'
 Shot '00-desktop'
 $p = Start-Lince
 Start-Sleep 1
 $explorer = 0; $null = [W]::GetWindowThreadProcessId([W]::GetShellWindow(), [ref]$explorer)
 Write-Host "lince: $([Integrity]::Of($p.Id)); desktop: $([Integrity]::Of($explorer))"
-Check 'index saved' (Until 180 { Test-Path (Join-Path $env:LOCALAPPDATA 'lince\cache\files-C.idx') })
+Check 'index saved' (Until 60 { Test-Path (Join-Path $env:LOCALAPPDATA 'lince\cache\files-C.idx') })
 Start-Sleep 5
 Mem $p 'started'
 Shot '01-started'

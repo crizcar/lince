@@ -180,6 +180,7 @@ pub fn run(first: Option<Remote>) -> i32 {
         i18n: i18n.clone(),
         notifier: notifier.clone(),
         tips: Mutex::new(Vec::new()),
+        unsaved_reported: AtomicBool::new(false),
     });
     let launcher = Launcher::new(host.clone(), launcher_options(&config, &i18n))
         .map_err(|e| {
@@ -1121,7 +1122,9 @@ impl App {
         }
         self.tray.remove();
         let usage = self.usage.lock().clone();
-        config_io::save_usage(&self.paths.usage, &usage);
+        if let Err(e) = config_io::save_usage(&self.paths.usage, &usage) {
+            eprintln!("lince: could not save the usage history: {e}");
+        }
     }
 }
 

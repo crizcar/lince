@@ -17,7 +17,22 @@ $main = Find-Window 'lince.main.8d2f6c41'
 # What the shell sends when the balloon is clicked.
 $null = [W]::PostMessageW($main, 0x8002, 0, 0x405)
 Start-Sleep 2; Shot '2-menu'
-Key 0x28; Key 0x28; Key 0x28; Key 0x0D   # third line: Ctrl+Space
+# A real click on the balloon would also bring the keyboard; here, use the mouse.
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class M {
+  [StructLayout(LayoutKind.Sequential)] public struct R { public int l, t, r, b; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+}
+'@
+$r = New-Object M+R
+$null = [M]::GetWindowRect((Find-Window '#32768'), [ref]$r)
+$line = ($r.b - $r.t) / 11
+$null = [M]::SetCursorPos($r.l + 60, $r.t + [int]($line * 2.5))   # third line: Ctrl+Space
+Start-Sleep -Milliseconds 300
+[M]::mouse_event(2, 0, 0, 0, 0); [M]::mouse_event(4, 0, 0, 0, 0)
 Start-Sleep 2; Shot '3-picked'
 Get-Content $config
 Check 'the new hotkey is saved' ((Get-Content $config -Raw) -match 'launcher = "Ctrl\+Space"')

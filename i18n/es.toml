@@ -18,6 +18,7 @@ reload_error = "No se pudo recargar la configuración ({error}). Se mantienen lo
 config_reloaded_language = "Configuración recargada. El idioma cambia la próxima vez que se inicie lince."
 usage_corrupt = "No se pudo leer el historial de uso y se reinició. El archivo dañado se guardó como {path}."
 usage_corrupt_nobackup = "No se pudo leer el historial de uso y se reinició, y no se pudo conservar el archivo dañado ({error})."
+usage_unsaved = "No se pudo recordar lo que abres ({error}). lince funciona igual, pero no pondrá primero lo que más usas."
 config_adjusted = "Algunos ajustes estaban fuera de rango y se corrigieron: {details}"
 index_unsupported = "La búsqueda de archivos solo está disponible en Windows."
 index_internal = "La búsqueda de archivos no pudo iniciarse (error {code})."
