@@ -109,6 +109,7 @@ impl Engine {
             i18n: i18n.clone(),
             notifier: notifier.clone(),
             tips: Mutex::new(Vec::new()),
+            unsaved_reported: AtomicBool::new(false),
         });
         Engine {
             config,

@@ -5,6 +5,7 @@
 //! leave that thread: the UI thread only gets plain rects, and talks back
 //! through a channel. Dropping the channel's sender cancels the worker.
 
+use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -281,11 +282,14 @@ fn scan(target: HWND) -> windows::core::Result<Option<Scanned>> {
             cache.AddProperty(p)?;
         }
         let condition = build_condition(&automation)?;
+        // Chromium/Electron build a page's accessibility tree only once a
+        // UIA client shows up: until then the window has just its own
+        // buttons, which look like a complete answer.
+        let chromium = is_chromium(target);
+        let waited = chromium && wait_for_page(&automation, &root, target)?;
         let mut found = find(&root, &condition, &cache, clip)?;
-        if found.items.len() < 3 && is_chromium(target) {
-            // Chromium/Electron build their accessibility tree only once a
-            // UIA client shows up; the first query often sees just the
-            // window chrome. Ask again while the tree keeps growing.
+        if chromium && (waited || found.items.len() < 3) {
+            // The tree arrives in pieces: ask again while it keeps growing.
             found = settle(
                 found,
                 |f| f.items.len(),
@@ -295,6 +299,61 @@ fn scan(target: HWND) -> windows::core::Result<Option<Scanned>> {
         }
         Ok(Some((clip, found.total, found.items)))
     }
+}
+
+/// How long to wait for a page to show up, and how often to look.
+const PAGE_LIMIT: Duration = Duration::from_millis(1500);
+const PAGE_STEP: Duration = Duration::from_millis(50);
+/// The last window whose page never showed up (an empty tab, say): the next
+/// scan of it does not wait again.
+static NO_PAGE: AtomicIsize = AtomicIsize::new(0);
+
+/// Wait until the page in a Chromium window has contents. Returns whether it
+/// had to wait, that is, whether its tree was just being built.
+///
+/// # Safety
+/// COM must be initialized on this thread.
+unsafe fn wait_for_page(
+    a: &IUIAutomation,
+    root: &IUIAutomationElement,
+    target: HWND,
+) -> windows::core::Result<bool> {
+    // SAFETY: caller guarantees COM is initialized; the objects are live.
+    let (document, any) = unsafe {
+        let document = a.CreatePropertyCondition(
+            UIA_ControlTypePropertyId,
+            &VARIANT::from(UIA_DocumentControlTypeId.0),
+        )?;
+        let onscreen =
+            a.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &VARIANT::from(false))?;
+        (
+            a.CreateAndCondition(&document, &onscreen)?,
+            a.CreateTrueCondition()?,
+        )
+    };
+    // Nothing found comes back as an error (a null element).
+    // SAFETY: as above.
+    let ready = || unsafe {
+        root.FindFirst(TreeScope_Descendants, &document)
+            .and_then(|d| d.FindFirst(TreeScope_Children, &any))
+            .is_ok()
+    };
+    let id = target.0 as isize;
+    if ready() {
+        return Ok(false);
+    }
+    if NO_PAGE.load(Ordering::Relaxed) == id {
+        return Ok(false);
+    }
+    let t0 = Instant::now();
+    while t0.elapsed() < PAGE_LIMIT {
+        std::thread::sleep(PAGE_STEP);
+        if ready() {
+            return Ok(true);
+        }
+    }
+    NO_PAGE.store(id, Ordering::Relaxed);
+    Ok(true)
 }
 
 /// Pause between Chromium re-queries.

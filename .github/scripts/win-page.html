@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>LP</title>
+<style>body{font:16px sans-serif;margin:24px}body>*{margin:10px 4px}.row{display:flex;gap:14px}</style>
+<div class="row"><button data-n="button">Button</button><a href="#x" data-n="link">Link</a>
+<input data-n="input" placeholder="Input"><input type="checkbox" data-n="check"><input type="radio" data-n="radio">
+<select data-n="select"><option>One<option>Two</select><textarea data-n="textarea" rows="1"></textarea></div>
+<div class="row"><div role="button" tabindex="0" data-n="rolebutton">Role button</div>
+<div data-n="divclick" style="cursor:pointer">Div with onclick</div>
+<div contenteditable role="textbox" data-n="textbox">Text box</div>
+<div role="tablist"><span role="tab" aria-selected="false" tabindex="0" data-n="tab">Tab</span></div>
+<div role="switch" aria-checked="false" tabindex="0" data-n="switch">Switch</div>
+<details data-n="details"><summary>Summary</summary>Inside</details></div>
+<iframe srcdoc="<button onclick=&quot;parent.hit('iframe')&quot;>In iframe</button>" height="60"></iframe>
+<div id="host"></div><div style="height:3000px"></div><button data-n="faraway">Far away</button>
+<script>
+const seen=[];function hit(n){seen.push(n);document.title='LP '+[...new Set(seen)].join(' ')}
+document.querySelectorAll('[data-n]').forEach(e=>e.addEventListener('click',()=>hit(e.dataset.n)));
+const s=document.getElementById('host').attachShadow({mode:'open'});
+s.innerHTML='<button>In shadow</button>';s.firstChild.onclick=()=>hit('shadow');
+</script>

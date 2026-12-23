@@ -1,7 +1,8 @@
 INSTALL
 1. Drag lince to the Applications folder.
 2. Open lince from there. macOS will say it cannot check it, because lince is
-   not registered with Apple (that costs money every year). Click "Done".
+   not registered with Apple (that costs money every year). Close that warning;
+   do not move lince to the Trash.
 3. Open System Settings > Privacy & Security, go to the bottom and click
    "Open Anyway" next to lince. You only do this once per version.
 
@@ -12,7 +13,8 @@ curl -fsSL https://raw.githubusercontent.com/crizcar/lince/main/packaging/instal
 INSTALAR
 1. Arrastra lince a la carpeta Aplicaciones (Applications).
 2. Ábrelo desde ahí. macOS dirá que no puede comprobarlo, porque lince no está
-   registrado en Apple (eso cuesta dinero cada año). Haz clic en «Aceptar».
+   registrado en Apple (eso cuesta dinero cada año). Cierra ese aviso;
+   no muevas lince a la Papelera.
 3. Abre Ajustes del Sistema > Privacidad y seguridad, baja hasta el final y haz
    clic en «Abrir igualmente» junto a lince. Es una vez por versión.
 

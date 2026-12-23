@@ -18,6 +18,7 @@ reload_error = "Could not reload the configuration ({error}). Keeping the curren
 config_reloaded_language = "Configuration reloaded. The language changes the next time lince starts."
 usage_corrupt = "The usage history could not be read and was reset. The damaged file was kept as {path}."
 usage_corrupt_nobackup = "The usage history could not be read and was reset, and the damaged file could not be kept ({error})."
+usage_unsaved = "What you open could not be remembered ({error}). lince works the same, but it will not put your favorites first."
 config_adjusted = "Some settings were out of range and were corrected: {details}"
 index_unsupported = "File search is only available on Windows."
 index_internal = "File search could not start (error {code})."

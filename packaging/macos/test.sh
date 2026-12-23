@@ -39,15 +39,23 @@ sleep 6
 check "it is open" running
 first=$(running)
 memory() { echo "memory, $1: $(footprint "$(running)" | grep -o 'Footprint: [0-9]* [KM]B')"; }
-memory "just started"
+# The first run opens the window by itself, with the welcome.
+memory "first run, window open"
 screencapture -x installed.png
-"$app/Contents/MacOS/lince" --toggle
-sleep 2
-memory "window open"
-screencapture -x window.png
-"$app/Contents/MacOS/lince" --toggle
-sleep 5
+sleep 20
+memory "same, files indexed"
+screencapture -x settled.png
+toggle() { "$app/Contents/MacOS/lince" --toggle; sleep 4; }
+toggle
 memory "window closed"
+toggle
+memory "window open again"
+screencapture -x window.png
+toggle
+memory "window closed again"
+echo "what macOS decided about its folders:"
+log show --last 2m --style compact --predicate 'subsystem == "com.apple.TCC"' 2>/dev/null |
+    grep -i "lince" | grep -i "SystemPolicy\|AUTHREQ_RESULT\|prompt" | cut -c 1-300 | tail -n 12
 check "starts at login on request" "$app/Contents/MacOS/lince" --install-autostart
 check "the request is there" ls "$HOME"/Library/LaunchAgents/io.github.crizcar.lince.plist
 
