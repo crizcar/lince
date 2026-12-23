@@ -36,6 +36,8 @@ using System;
 using System.Runtime.InteropServices;
 public static class Native {
     [DllImport("user32.dll")] public static extern IntPtr GetShellWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string type, string title);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
     [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr process);
     [DllImport("advapi32.dll", SetLastError = true)]
     static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
@@ -97,10 +99,11 @@ function Uninstall([string]$log, [string[]]$more = @()) {
 function UseNormalDesktop {
     Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' AutoRestartShell 0
     Get-Process explorer | Stop-Process -Force
-    [void](WaitFor { [Native]::GetShellWindow() -eq 0 })
+    [void](WaitFor { -not (Get-Process explorer -ErrorAction SilentlyContinue) })
     runas.exe /trustlevel:0x20000 "$env:SystemRoot\explorer.exe" | Write-Host
-    if (-not (WaitFor { [Native]::GetShellWindow() -ne 0 })) { return $false }
-    Start-Sleep 2
+    if (-not (WaitFor { (Get-Process explorer -ErrorAction SilentlyContinue) -and [Native]::GetShellWindow() -ne [IntPtr]::Zero })) { return $false }
+    Start-Sleep 3
+    Screenshot 'desktop'
     -not [Native]::Elevated((Get-Process explorer | Select-Object -First 1).Handle)
 }
 function LogSays([string]$log, [string]$text) { [bool](Select-String -Path "$Output\$log.log" -SimpleMatch $text -Quiet) }
@@ -249,6 +252,9 @@ switch ($Scenario) {
                 (Get-Content $file -Raw) -replace 'https://github.com/crizcar/lince/releases/download/v[0-9.]+', $url | Set-Content "$local\$($file.Name)"
             }
             winget settings --enable LocalManifestFiles
+            # The installer is not signed, so SmartScreen stops it with a window
+            # nobody can answer here. Off on this throwaway machine only.
+            Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer' SmartScreenEnabled Off
             $code = RunAndWait winget @('install', '--manifest', "`"$local`"", '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
             Check 'winget installs it' ($code -eq 0)
             CheckInstalled
@@ -292,11 +298,15 @@ switch ($Scenario) {
         Keys '{LEFT}{ENTER}'
         Start-Sleep 3
         Screenshot 'wizard-es-5-delete-data'
-        Keys '{LEFT}{ENTER}'
+        # On top but without the focus, so by the button and not by keyboard.
+        $question = [Native]::FindWindow('#32770', 'Desinstalar')
+        Check 'it asks about the settings' ($question -ne [IntPtr]::Zero)
+        [void][Native]::PostMessage($question, 0x0111, [IntPtr]6, [IntPtr]::Zero) # WM_COMMAND, IDYES
         Check 'lince is removed' (WaitFor { -not (Test-Path $exe) } 30)
         Start-Sleep 2
         Screenshot 'wizard-es-6-removed'
-        Keys '{ENTER}'
+        $done = [Native]::FindWindow('#32770', 'Desinstalar - lince')
+        [void][Native]::PostMessage($done, 0x0111, [IntPtr]1, [IntPtr]::Zero) # IDOK
         CheckRemoved
         Check 'settings are deleted when asked' (-not (Test-Path $settings) -and -not (Test-Path $state))
     }

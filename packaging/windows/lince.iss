@@ -113,7 +113,7 @@ Name: "{autoprograms}\lince"; Filename: "{app}\lince.exe"; Parameters: "--toggle
 ; runascurrentuser: lince itself needs administrator rights and Setup already
 ; has them, so there is no second prompt. What lince opens is not elevated.
 Filename: "{app}\lince.exe"; Parameters: "--toggle"; WorkingDir: "{app}"; Description: "{cm:OpenLince}"; Flags: nowait postinstall skipifsilent runascurrentuser
-; Silent installs open it from OpenAfterSilentInstall.
+Filename: "{app}\lince.exe"; WorkingDir: "{app}"; Flags: nowait skipifnotsilent runascurrentuser; Check: not RunningAsSystem
 
 [UninstallDelete]
 ; Left behind only by a power cut or a forced close.
@@ -128,7 +128,6 @@ const
   { Saving the file index takes well under a second; this is for slow disks. }
   CLOSE_TIMEOUT_MS = 20000;
   KILL_TIMEOUT_MS = 5000;
-  START_TIMEOUT_MS = 5000;
 
 var
   AutostartKnown, AutostartDefault: Boolean;
@@ -145,8 +144,6 @@ function TerminateProcess(Handle: THandle; ExitCode: UINT): BOOL;
 function CloseHandle(Handle: THandle): BOOL;
   external 'CloseHandle@kernel32.dll stdcall';
 
-function SetForegroundWindow(Wnd: HWND): BOOL;
-  external 'SetForegroundWindow@user32.dll stdcall';
 
 function RunningAsSystem: Boolean;
 begin
@@ -292,29 +289,6 @@ begin
     MsgBox(CustomMessage('AutostartFailed') + #13#10#13#10 + Reason, mbInformation, MB_OK);
 end;
 
-{ Through the logon task when there is one: started directly, lince would be a
-  child of Setup, and winget waits for those to end too. }
-procedure OpenAfterSilentInstall;
-var
-  Code, Waited: Integer;
-begin
-  if RunningAsSystem then
-    exit;
-  if WizardIsTaskSelected('autostart') and Schtasks('/Run /TN "{#TaskName}"') then
-  begin
-    Waited := 0;
-    while Waited < START_TIMEOUT_MS do
-    begin
-      if FindWindowByClassName('{#MainClass}') <> 0 then
-        exit;
-      Sleep(100);
-      Waited := Waited + 100;
-    end;
-    Log('The logon task did not start lince.');
-  end;
-  Exec(ExpandConstant('{app}\lince.exe'), '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
-end;
-
 procedure CurPageChanged(CurPageID: Integer);
 begin
   { The only question: there is no "ready to install" page after it. }
@@ -328,8 +302,6 @@ begin
   begin
     FilesInstalled := True;
     SetUpAutostart;
-    if WizardSilent then
-      OpenAfterSilentInstall;
   end;
 end;
 
@@ -363,8 +335,9 @@ begin
     Delete := HasParam('/DELETEDATA')
   else
   begin
-    { Or the question may show up without keyboard focus. }
-    SetForegroundWindow(UninstallProgressForm.Handle);
+    { The window behind takes the focus when the first question closes; keep
+      this one from opening underneath it. }
+    UninstallProgressForm.FormStyle := fsStayOnTop;
     Delete := MsgBox(CustomMessage('DeleteData'), mbConfirmation,
       MB_YESNO or MB_DEFBUTTON2) = IDYES;
   end;
