@@ -1,0 +1,56 @@
+name: try-linux-datos
+
+on:
+  push:
+    branches: ["v02/linux-datos"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: try-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, os: ubuntu-24.04 }
+          - { arch: aarch64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add ${{ matrix.arch }}-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --target ${{ matrix.arch }}-unknown-linux-musl
+      - run: |
+          cp target/${{ matrix.arch }}-unknown-linux-musl/release/lince .
+          file lince; ls -l lince
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bin-${{ matrix.arch }}
+          path: lince
+
+  start:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        image: ["debian:10", "ubuntu:18.04", "fedora:latest", "archlinux:latest", "opensuse/leap:15.6", "alpine:latest"]
+        exclude:
+          - { arch: aarch64, image: "archlinux:latest" }
+    runs-on: ${{ matrix.arch == 'x86_64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: bin-${{ matrix.arch }}
+      - run: chmod +x lince && docker run --rm -v "$PWD:/w:ro" ${{ matrix.image }} /w/lince --version
