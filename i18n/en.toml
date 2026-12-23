@@ -89,6 +89,9 @@ autostart_failed = "Could not change opening at login: {error}"
 autostart_move = "Move lince to the Applications folder first, open it from there and try again."
 screen_permission = "To click with the keyboard, lince needs the Accessibility permission. Turn on lince in the list that opened, then press the shortcut again."
 screen_permission_lost = "macOS dropped the Accessibility permission because lince was updated. In the list that opened, select lince, remove it with the − button, add it again with + and turn it on."
+missing = "it is not there any more"
+open_failed = "macOS could not open it, or has no app for this kind of file"
+clipboard_failed = "cannot copy to the clipboard"
 
 [welcome]
 space = "Space"
@@ -107,3 +110,8 @@ hotkey_busy = "{hotkey} (in use)"
 hotkey_other = "Another one… (settings file)"
 hotkey_changed = "Done. The new hotkey is {hotkey}."
 hotkey_save_failed = "Could not save the hotkey: {error}"
+
+[linux]
+broken_entry = "the app is not installed correctly"
+no_terminal = "it needs a terminal and none was found"
+no_handler = "no program is set up to open this kind of file"

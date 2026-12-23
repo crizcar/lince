@@ -1,0 +1,3 @@
+NSDesktopFolderUsageDescription = "lince lists the names of your files so that you can find them. It does not read what is in them, and nothing leaves your Mac.";
+NSDocumentsFolderUsageDescription = "lince lists the names of your files so that you can find them. It does not read what is in them, and nothing leaves your Mac.";
+NSDownloadsFolderUsageDescription = "lince lists the names of your files so that you can find them. It does not read what is in them, and nothing leaves your Mac.";

@@ -20,7 +20,7 @@ mem() {
 }
 
 mkdir -p "$APP/Contents/MacOS"
-cp .github/try-mac/Info.plist "$APP/Contents/"
+sed 's/@VERSION@/0/; s/@MINIMUM@/13.0/' packaging/macos/Info.plist > "$APP/Contents/Info.plist"
 cp "$BIN/lince" "$LINCE"
 codesign -s - --force "$APP"
 

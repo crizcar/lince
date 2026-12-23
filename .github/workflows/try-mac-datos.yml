@@ -1,0 +1,76 @@
+name: try-mac-datos
+
+on:
+  push:
+    branches: ["v02/mac-datos"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: try-mac-datos
+  cancel-in-progress: true
+
+# One machine at a time: there are few.
+jobs:
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Gatekeeper
+        run: bash packaging/macos/probe.sh 2>&1 | tee probe.log
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Live tests
+        run: bash packaging/macos/live.sh
+      - name: Package
+        if: always()
+        run: bash packaging/macos/build.sh
+      - name: Install
+        if: always()
+        run: bash packaging/macos/test.sh dist 2>&1 | tee install.log; exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: package
+          path: |
+            dist/*.tar.gz
+            dist/*.dmg
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logs-apple
+          path: |
+            *.log
+            *.png
+
+  intel:
+    needs: apple
+    if: always()
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Gatekeeper
+        run: bash packaging/macos/probe.sh 2>&1 | tee probe.log
+      - uses: actions/download-artifact@v7
+        with:
+          name: package
+          path: dist
+      - name: Install
+        run: bash packaging/macos/test.sh dist 2>&1 | tee install.log; exit ${PIPESTATUS[0]}
+      - run: rustup show active-toolchain || rustup toolchain install
+        if: always()
+      - uses: Swatinem/rust-cache@v2
+        if: always()
+      - name: Live tests
+        if: always()
+        run: bash packaging/macos/live.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logs-intel
+          path: |
+            *.log
+            *.png
