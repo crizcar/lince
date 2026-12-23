@@ -42,6 +42,66 @@ x11rb = { workspace = true, features = ["shape", "xtest"] }
 zbus.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies.objc2-application-services]
+workspace = true
+features = ["AXError", "AXUIElement", "AXValue", "HIServices", "libc"]
+
+[target.'cfg(target_os = "macos")'.dependencies.objc2-core-foundation]
+workspace = true
+features = [
+  "CFArray",
+  "CFCGTypes",
+  "CFMachPort",
+  "CFNumber",
+  "CFRunLoop",
+  "CFString",
+]
+
+[target.'cfg(target_os = "macos")'.dependencies.objc2-core-graphics]
+workspace = true
+features = [
+  "CGDirectDisplay",
+  "CGError",
+  "CGEvent",
+  "CGEventTypes",
+  "CGRemoteOperation",
+]
+
+[target.'cfg(target_os = "macos")'.dependencies.objc2-foundation]
+workspace = true
+features = [
+  "NSArray",
+  "NSAttributedString",
+  "NSDictionary",
+  "NSGeometry",
+  "NSRange",
+  "NSString",
+  "objc2-core-foundation",
+]
+
+[target.'cfg(target_os = "macos")'.dependencies.objc2-app-kit]
+workspace = true
+features = [
+  "NSAttributedString",
+  "NSBezierPath",
+  "NSColor",
+  "NSFont",
+  "NSFontDescriptor",
+  "NSGraphics",
+  "NSPanel",
+  "NSResponder",
+  "NSRunningApplication",
+  "NSScreen",
+  "NSStringDrawing",
+  "NSView",
+  "NSWindow",
+  "NSWorkspace",
+  "bitflags",
+  "libc",
+  "objc2-core-foundation",
+]
 
 [lints]
 workspace = true

@@ -230,6 +230,12 @@ impl Follower<'_> {
             .is_some_and(|h| ix.is_dir(h) && ix.full_path(h, out))
     }
 
+    /// Folders left out, in lowercase.
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    pub fn excludes(&self) -> &[String] {
+        self.tree.excludes()
+    }
+
     /// Call `f` with the path of every indexed folder, the root included.
     #[allow(dead_code)]
     pub fn for_each_folder(&self, f: &mut dyn FnMut(&Path)) {

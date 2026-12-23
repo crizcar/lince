@@ -47,6 +47,55 @@ x11rb.workspace = true
 zbus.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies.objc2-foundation]
+workspace = true
+features = [
+  "NSArray",
+  "NSDictionary",
+  "NSGeometry",
+  "NSLocale",
+  "NSNotification",
+  "NSObject",
+  "NSString",
+  "NSURL",
+  "NSValue",
+  "objc2-core-foundation",
+]
+
+[target.'cfg(target_os = "macos")'.dependencies.objc2-app-kit]
+workspace = true
+features = [
+  "NSApplication",
+  "NSBitmapImageRep",
+  "NSButton",
+  "NSCell",
+  "NSColor",
+  "NSControl",
+  "NSEvent",
+  "NSFont",
+  "NSGraphics",
+  "NSImage",
+  "NSImageRep",
+  "NSMenu",
+  "NSMenuItem",
+  "NSPanel",
+  "NSResponder",
+  "NSRunningApplication",
+  "NSScreen",
+  "NSStatusBar",
+  "NSStatusBarButton",
+  "NSStatusItem",
+  "NSTextField",
+  "NSView",
+  "NSVisualEffectView",
+  "NSWindow",
+  "NSWorkspace",
+  "bitflags",
+  "libc",
+  "objc2-core-foundation",
+]
 
 [lints]
 workspace = true

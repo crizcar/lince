@@ -77,6 +77,8 @@ jobs:
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
       - run: packaging/macos/build.sh dist
+      - name: Install, update and remove it
+        run: bash packaging/macos/test.sh dist
       - uses: actions/upload-artifact@v7
         with:
           name: package-macos

@@ -15,6 +15,8 @@
 pub mod config;
 pub mod hit;
 pub mod i18n;
+#[cfg(target_os = "macos")]
+pub mod macos;
 pub mod query;
 pub mod rank;
 pub mod source;
