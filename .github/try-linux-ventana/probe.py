@@ -1,7 +1,7 @@
 import os, subprocess, time, sys
 from gnome import Gnome, OUT
 g = Gnome()
-print("shell", g.eval("imports.misc.config.PACKAGE_VERSION"))
+print(subprocess.run(['gnome-shell','--version'],text=True,capture_output=True).stdout)
 env = g.x11_env()
 print("x11", env["DISPLAY"], env["XAUTHORITY"], "wayland", env["WAYLAND_DISPLAY"])
 other = subprocess.Popen(["gnome-text-editor", "--standalone"], env={**env, "GDK_BACKEND": "wayland"})

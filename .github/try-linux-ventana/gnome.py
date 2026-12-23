@@ -75,7 +75,7 @@ class Gnome:
 
     def x11_env(self):
         env = dict(os.environ)
-        env["DISPLAY"] = self.eval("GLib.getenv('DISPLAY')||''").strip('"')
-        env["XAUTHORITY"] = self.eval("GLib.getenv('XAUTHORITY')||''").strip('"')
-        env["WAYLAND_DISPLAY"] = self.eval("GLib.getenv('WAYLAND_DISPLAY')||''").strip('"')
+        env["DISPLAY"] = self.eval("imports.gi.GLib.getenv('DISPLAY')||''").strip('"')
+        env["XAUTHORITY"] = self.eval("imports.gi.GLib.getenv('XAUTHORITY')||''").strip('"')
+        env["WAYLAND_DISPLAY"] = self.eval("imports.gi.GLib.getenv('WAYLAND_DISPLAY')||''").strip('"')
         return env
