@@ -44,6 +44,10 @@ SetupIconFile=lince.ico
 UninstallDisplayIcon={app}\lince.ico
 UninstallDisplayName=lince
 WizardStyle=modern dynamic
+WizardImageFile=wizard.png
+WizardImageFileDynamicDark=wizard.png
+WizardSmallImageFile=wizard-small.png
+WizardSmallImageFileDynamicDark=wizard-small.png
 ShowLanguageDialog=auto
 Compression=lzma2/max
 SolidCompression=yes
@@ -53,6 +57,22 @@ OutputBaseFilename=lince-{#AppVersion}-setup
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
+
+[Messages]
+en.WizardSelectTasks=Install lince
+es.WizardSelectTasks=Instalar lince
+en.SelectTasksDesc=Find apps and files as you type.
+es.SelectTasksDesc=Encuentra apps y archivos mientras escribes.
+en.SelectTasksLabel2=Click Install to continue.
+es.SelectTasksLabel2=Haz clic en Instalar para continuar.
+en.FinishedHeadingLabel=lince is ready
+es.FinishedHeadingLabel=lince está listo
+en.FinishedLabel=Press Alt+Space at any time to search.%n%nlince stays next to the clock while it is open.
+es.FinishedLabel=Presiona Alt+Espacio en cualquier momento para buscar.%n%nMientras está abierto, lince se queda junto al reloj.
+en.ClickFinish=
+es.ClickFinish=
+en.ConfirmUninstall=Do you want to uninstall %1?
+es.ConfirmUninstall=¿Quieres desinstalar %1?
 
 [CustomMessages]
 en.StartWithWindows=Start lince with Windows (recommended)
@@ -75,6 +95,10 @@ es.DeleteDataFailed=No se pudieron borrar tu configuración y tu historial de li
 Name: "autostart"; Description: "{cm:StartWithWindows}"; Check: AutostartByDefault
 Name: "autostart"; Description: "{cm:StartWithWindows}"; Flags: unchecked; Check: not AutostartByDefault
 
+[Dirs]
+; Also removed when it was there before (a copy put there by hand).
+Name: "{app}"; Flags: uninsalwaysuninstall
+
 [Files]
 Source: "{#StageDir}\lince.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
@@ -89,7 +113,7 @@ Name: "{autoprograms}\lince"; Filename: "{app}\lince.exe"; Parameters: "--toggle
 ; runascurrentuser: lince itself needs administrator rights and Setup already
 ; has them, so there is no second prompt. What lince opens is not elevated.
 Filename: "{app}\lince.exe"; Parameters: "--toggle"; WorkingDir: "{app}"; Description: "{cm:OpenLince}"; Flags: nowait postinstall skipifsilent runascurrentuser
-Filename: "{app}\lince.exe"; WorkingDir: "{app}"; Flags: nowait skipifnotsilent runascurrentuser; Check: not RunningAsSystem
+; Silent installs open it from OpenAfterSilentInstall.
 
 [UninstallDelete]
 ; Left behind only by a power cut or a forced close.
@@ -104,6 +128,7 @@ const
   { Saving the file index takes well under a second; this is for slow disks. }
   CLOSE_TIMEOUT_MS = 20000;
   KILL_TIMEOUT_MS = 5000;
+  START_TIMEOUT_MS = 5000;
 
 var
   AutostartKnown, AutostartDefault: Boolean;
@@ -119,6 +144,9 @@ function TerminateProcess(Handle: THandle; ExitCode: UINT): BOOL;
   external 'TerminateProcess@kernel32.dll stdcall';
 function CloseHandle(Handle: THandle): BOOL;
   external 'CloseHandle@kernel32.dll stdcall';
+
+function SetForegroundWindow(Wnd: HWND): BOOL;
+  external 'SetForegroundWindow@user32.dll stdcall';
 
 function RunningAsSystem: Boolean;
 begin
@@ -264,12 +292,44 @@ begin
     MsgBox(CustomMessage('AutostartFailed') + #13#10#13#10 + Reason, mbInformation, MB_OK);
 end;
 
+{ Through the logon task when there is one: started directly, lince would be a
+  child of Setup, and winget waits for those to end too. }
+procedure OpenAfterSilentInstall;
+var
+  Code, Waited: Integer;
+begin
+  if RunningAsSystem then
+    exit;
+  if WizardIsTaskSelected('autostart') and Schtasks('/Run /TN "{#TaskName}"') then
+  begin
+    Waited := 0;
+    while Waited < START_TIMEOUT_MS do
+    begin
+      if FindWindowByClassName('{#MainClass}') <> 0 then
+        exit;
+      Sleep(100);
+      Waited := Waited + 100;
+    end;
+    Log('The logon task did not start lince.');
+  end;
+  Exec(ExpandConstant('{app}\lince.exe'), '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  { The only question: there is no "ready to install" page after it. }
+  if CurPageID = wpSelectTasks then
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
     FilesInstalled := True;
     SetUpAutostart;
+    if WizardSilent then
+      OpenAfterSilentInstall;
   end;
 end;
 
@@ -302,8 +362,12 @@ begin
   if UninstallSilent then
     Delete := HasParam('/DELETEDATA')
   else
+  begin
+    { Or the question may show up without keyboard focus. }
+    SetForegroundWindow(UninstallProgressForm.Handle);
     Delete := MsgBox(CustomMessage('DeleteData'), mbConfirmation,
       MB_YESNO or MB_DEFBUTTON2) = IDYES;
+  end;
   StopLince;
   if AutostartInstalled then
     Schtasks('/Delete /TN "{#TaskName}" /F');
