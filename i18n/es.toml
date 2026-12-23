@@ -80,3 +80,8 @@ apps_folder = "no se pudo abrir la carpeta de aplicaciones: {error}"
 reveal = "no se pudo mostrar \"{path}\" en el Explorador: {error}"
 clipboard_busy = "el portapapeles está ocupado (otro programa lo tiene abierto)"
 clipboard = "no se pudo copiar al portapapeles: {error}"
+
+[linux]
+broken_entry = "la aplicación no está bien instalada"
+no_terminal = "necesita una terminal y no se encontró ninguna"
+no_handler = "no hay ningún programa para abrir este tipo de archivo"

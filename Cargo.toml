@@ -35,8 +35,8 @@ rustix = { version = "1.1", default-features = false, features = ["std", "event"
 x11rb = "0.14"
 tiny-skia = "0.12"
 cosmic-text = "0.19"
-zbus = { version = "6", default-features = false }
-resvg = { version = "0.51", default-features = false }
+zbus = { version = "6", default-features = false, features = ["default-rt", "proxy", "service"] }
+resvg = { version = "0.51", default-features = false, features = ["svgz"] }
 
 # macOS
 objc2 = "0.6"
