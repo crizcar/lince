@@ -2,6 +2,7 @@
 //! saved index, scans the tree and then follows changes with
 //! `platform::watch`.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -186,6 +187,33 @@ impl Follower<'_> {
         let mut out = Vec::new();
         ix.for_each(&mut |record, h, _| {
             if ix.is_dir(h) {
+                out.push(record);
+            }
+        });
+        out
+    }
+
+    /// The records of the indexed folders with these paths, with all those
+    /// below them if `below`.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    pub fn folders_at(&self, paths: &[PathBuf], below: bool) -> Vec<u32> {
+        let names: HashSet<_> = paths
+            .iter()
+            .filter_map(|p| p.file_name()?.to_str())
+            .collect();
+        let ix = self.slot.index.read();
+        let mut out = Vec::new();
+        let mut path = String::new();
+        ix.for_each(&mut |record, h, _| {
+            // The path is only worth building for a name that fits.
+            if ix.is_dir(h)
+                && (below || names.contains(ix.name(h)))
+                && ix.full_path(h, &mut path)
+                && paths.iter().any(|p| {
+                    let path = Path::new(&path);
+                    path == p || below && path.starts_with(p)
+                })
+            {
                 out.push(record);
             }
         });
