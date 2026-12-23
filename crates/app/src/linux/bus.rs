@@ -12,6 +12,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use lince_core::I18n;
+use lince_core::config::Hotkey;
 use lince_ui::Appearance;
 use lince_ui::theme::Rgba;
 use parking_lot::Mutex;
@@ -19,7 +20,7 @@ use zbus::export::futures_core::Stream;
 use zbus::message::{Flags, Type};
 use zbus::{Connection, Message, MessageStream, OwnedObjectPath, OwnedVariant, Variant};
 
-use super::shortcuts::{Binding, portal_keys};
+use super::shortcuts::{Binding, portal_keys, qt_keys};
 use super::tray::{self, Item};
 use crate::Remote;
 use crate::notify::Severity;
@@ -34,6 +35,8 @@ pub enum Event {
     Shortcut(Remote),
     /// The desktop has no way to set shortcuts, or the user said no.
     NoShortcuts,
+    /// Another program has these keys.
+    Taken(Vec<Hotkey>),
     /// The session bus is gone, as it is after a logout.
     Closed,
 }
@@ -45,6 +48,11 @@ const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 const SETTINGS: &str = "org.freedesktop.portal.Settings";
 const SHORTCUTS: &str = "org.freedesktop.portal.GlobalShortcuts";
+/// KDE's own shortcuts service.
+const KDE_KEYS: &str = "org.kde.kglobalaccel";
+const KDE_KEYS_PATH: &str = "/kglobalaccel";
+const KDE_KEYS_MAIN: &str = "org.kde.KGlobalAccel";
+const KDE_KEYS_COMPONENT: &str = "org.kde.kglobalaccel.Component";
 const REQUEST: &str = "org.freedesktop.portal.Request";
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const ITEM: &str = "org.kde.StatusNotifierItem";
@@ -218,10 +226,17 @@ impl Bus {
         }
     }
 
-    /// Ask the desktop's portal for these shortcuts. It may show the user a
-    /// dialog; [`Event::NoShortcuts`] says it did not work out.
+    /// Ask the desktop for these shortcuts: KDE through its own service,
+    /// others through the portal, which may show the user a dialog.
+    /// [`Event::NoShortcuts`] says it did not work out.
     pub fn bind_shortcuts(&self, bindings: Vec<Binding>) {
         self.setup("lince-shortcuts", move |conn, shared| async move {
+            if on_kde() {
+                match bind_on_kde(&conn, &shared, &bindings).await {
+                    Ok(()) => return Ok(()),
+                    Err(e) => eprintln!("lince: kglobalaccel: {e}"),
+                }
+            }
             let result = bind_shortcuts(&conn, &shared, &bindings).await;
             if result.is_err() {
                 (shared.sink)(Event::NoShortcuts);
@@ -229,6 +244,10 @@ impl Bus {
             result
         });
     }
+}
+
+fn on_kde() -> bool {
+    std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|d| d == "KDE"))
 }
 
 /// Something that can be the body of a message.
@@ -270,6 +289,10 @@ async fn serve(shared: Arc<Shared>, ready: mpsc::Sender<Connection>) -> zbus::Re
         format!("type='signal',sender='{BUS}',member='NameOwnerChanged',arg0='{WATCHER}'"),
         format!("type='signal',interface='{SETTINGS}',member='SettingChanged'"),
         format!("type='signal',interface='{SHORTCUTS}',member='Activated'"),
+        format!(
+            "type='signal',sender='{KDE_KEYS}',path='/component/lince',\
+             interface='{KDE_KEYS_COMPONENT}',member='globalShortcutPressed'"
+        ),
     ] {
         add_match(&conn, &rule).await?;
     }
@@ -326,6 +349,13 @@ async fn on_signal(conn: &Connection, shared: &Arc<Shared>, m: &Message) -> zbus
             };
             if let Some(look) = look {
                 (shared.sink)(Event::Appearance(look));
+            }
+        }
+        Some(KDE_KEYS_COMPONENT) if member == "globalShortcutPressed" => {
+            let body = m.body();
+            let (component, id, _): (&str, &str, i64) = body.deserialize()?;
+            if let Some(remote) = shortcut_from_id(id).filter(|_| component == "lince") {
+                (shared.sink)(Event::Shortcut(remote));
             }
         }
         Some(SHORTCUTS) if member == "Activated" => {
@@ -543,7 +573,7 @@ impl Look {
 
     fn appearance(&self) -> Appearance {
         // KDE's portal gives both; there its own settings are the real ones.
-        let kde = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.contains("KDE"));
+        let kde = on_kde();
         let pick = |own: &Option<String>, gnome: &Option<String>| {
             let (first, second) = if kde { (own, gnome) } else { (gnome, own) };
             first.clone().or_else(|| second.clone())
@@ -635,10 +665,80 @@ fn shortcut_id(remote: Remote) -> &'static str {
     }
 }
 
+/// Text key of what a shortcut does.
+fn shortcut_text(remote: Remote) -> &'static str {
+    match remote {
+        Remote::Screen => "linux.shortcut_screen",
+        _ => "tray.open",
+    }
+}
+
 fn shortcut_from_id(id: &str) -> Option<Remote> {
     [Remote::Toggle, Remote::Screen]
         .into_iter()
         .find(|r| shortcut_id(*r) == id)
+}
+
+async fn call_kde_keys<B>(conn: &Connection, method: &str, body: &B) -> zbus::Result<Message>
+where
+    B: serde_body::Body,
+{
+    conn.call_method(
+        Some(KDE_KEYS),
+        KDE_KEYS_PATH,
+        Some(KDE_KEYS_MAIN),
+        method,
+        body,
+    )
+    .await
+}
+
+/// Register the shortcuts as KDE's own programs do: they work at once, and
+/// show up in its settings.
+async fn bind_on_kde(conn: &Connection, shared: &Shared, bindings: &[Binding]) -> zbus::Result<()> {
+    /// Active from now on, and as given, not as it was the last time: the
+    /// keys are chosen in lince's configuration.
+    const PRESENT: u32 = 2;
+    const NO_AUTOLOADING: u32 = 4;
+    let mut taken = Vec::new();
+    for (remote, keys) in bindings {
+        let id = shortcut_id(*remote);
+        let Some((h, code)) = keys.as_ref().and_then(|h| Some((h, qt_keys(h)?))) else {
+            call_kde_keys(conn, "unregister", &("lince", id)).await?;
+            continue;
+        };
+        let text = shared.i18n.t(shortcut_text(*remote));
+        let action = vec!["lince", id, "lince", text];
+        call_kde_keys(conn, "doRegister", &(&action,)).await?;
+        let flags = PRESENT | NO_AUTOLOADING;
+        let reply = call_kde_keys(conn, "setShortcut", &(&action, vec![code], flags)).await?;
+        let body = reply.body();
+        let (got,): (Vec<i32>,) = body.deserialize()?;
+        if !got.contains(&code) {
+            taken.push(h.clone());
+        }
+    }
+    if !taken.is_empty() {
+        (shared.sink)(Event::Taken(taken));
+    }
+    Ok(())
+}
+
+/// Forget the shortcuts in KDE's settings.
+pub fn remove_from_kde() -> zbus::Result<()> {
+    if !on_kde() {
+        return Ok(());
+    }
+    zbus::block_on(async {
+        let conn = zbus::connection::Builder::session()
+            .method_timeout(Duration::from_secs(3))
+            .build()
+            .await?;
+        for remote in [Remote::Toggle, Remote::Screen] {
+            call_kde_keys(&conn, "unregister", &("lince", shortcut_id(remote))).await?;
+        }
+        Ok(())
+    })
 }
 
 /// Make a portal request and wait for its answer, however long the user takes.
@@ -716,10 +816,7 @@ async fn bind_shortcuts(
         let Some(keys) = keys.as_ref().and_then(portal_keys) else {
             continue;
         };
-        let what = match remote {
-            Remote::Screen => "linux.shortcut_screen",
-            _ => "tray.open",
-        };
+        let what = shortcut_text(*remote);
         let options = BTreeMap::from([
             (
                 "description",

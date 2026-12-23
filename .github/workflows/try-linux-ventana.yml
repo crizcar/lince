@@ -145,7 +145,7 @@ jobs:
           printf 'Acquire::http::Timeout "20";\nAcquire::Retries "5";\n' | sudo tee /etc/apt/apt.conf.d/99ci >/dev/null
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends kwin-wayland libkf5globalaccel-bin xdg-desktop-portal xdg-desktop-portal-kde \
-            xwayland foot xdotool kde-spectacle dbus-daemon libglib2.0-bin libgl1-mesa-dri fonts-noto-core procps
+            xwayland foot xdotool imagemagick dbus-daemon libglib2.0-bin libgl1-mesa-dri fonts-noto-core procps
       - run: |
           chmod +x bin/lince
           LINCE=$PWD/bin/lince OUT=$PWD/out bash $T/kde-session.sh /usr/bin/python3 -u $PWD/$T/on_kde.py

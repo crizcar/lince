@@ -17,7 +17,8 @@ pub enum Way {
     Gnome,
     Sway,
     Hyprland,
-    /// The GlobalShortcuts portal (KDE Plasma and others).
+    /// Over the session bus: KDE Plasma's own service, or the
+    /// GlobalShortcuts portal.
     Portal,
 }
 
@@ -108,6 +109,42 @@ pub fn portal_keys(h: &Hotkey) -> Option<String> {
     write_keys(h, ["CTRL", "ALT", "SHIFT", "LOGO"], "+")
 }
 
+/// As Qt numbers them.
+pub fn qt_keys(h: &Hotkey) -> Option<i32> {
+    let (name, symbol) = key_symbol(&h.key)?;
+    let special = |n: i32| 0x0100_0000 + n;
+    let key = match name.as_str() {
+        "Escape" => special(0x00),
+        "Tab" => special(0x01),
+        "BackSpace" => special(0x03),
+        "Return" => special(0x04),
+        "Insert" => special(0x06),
+        "Delete" => special(0x07),
+        "Pause" => special(0x08),
+        "Print" => special(0x09),
+        "Home" => special(0x10),
+        "End" => special(0x11),
+        "Left" => special(0x12),
+        "Up" => special(0x13),
+        "Right" => special(0x14),
+        "Down" => special(0x15),
+        "Page_Up" => special(0x16),
+        "Page_Down" => special(0x17),
+        // Letters by their capitals, the rest of ASCII as it is.
+        _ if symbol < 0x80 => i32::from((symbol as u8).to_ascii_uppercase()),
+        // F1 to F24.
+        _ => special(0x30 + (symbol - 0xFFBE) as i32),
+    };
+    let modifiers = [
+        (h.shift, 0x0200_0000),
+        (h.ctrl, 0x0400_0000),
+        (h.alt, 0x0800_0000),
+        (h.win, 0x1000_0000),
+    ];
+    let modifiers: i32 = modifiers.iter().filter(|m| m.0).map(|m| m.1).sum();
+    Some(modifiers | key)
+}
+
 fn option(remote: Remote) -> &'static str {
     match remote {
         Remote::Screen => "--screen",
@@ -169,6 +206,9 @@ pub fn install(way: Way, bindings: &[Binding]) -> std::io::Result<()> {
 pub fn remove() {
     if let Err(e) = gnome::remove() {
         // No GNOME here, most likely.
+        eprintln!("lince: shortcuts not removed: {e}");
+    }
+    if let Err(e) = super::bus::remove_from_kde() {
         eprintln!("lince: shortcuts not removed: {e}");
     }
 }
@@ -283,6 +323,9 @@ mod tests {
             write_keys(&h, ["<Control>", "<Alt>", "<Shift>", "<Super>"], "").unwrap(),
             "<Shift><Super>Page_Down"
         );
+        assert_eq!(qt_keys(&keys("Ctrl+Alt+Space")), Some(0x0C00_0020));
+        assert_eq!(qt_keys(&keys("Ctrl+m")), Some(0x0400_004D));
+        assert_eq!(qt_keys(&keys("Win+F1")), Some(0x1100_0030));
         assert_eq!(key_symbol("F12"), Some(("F12".into(), 0xFFC9)));
         assert_eq!(key_symbol("M"), Some(("m".into(), 0x6D)));
     }
@@ -291,6 +334,7 @@ mod tests {
     fn every_key_of_the_configuration_has_a_symbol() {
         for k in lince_core::config::NAMED_KEYS {
             assert!(key_symbol(k).is_some(), "{k}");
+            assert!(qt_keys(&keys(&format!("Ctrl+{k}"))).is_some(), "{k}");
         }
         for k in "abz09;=,-./`[\\]'".chars() {
             assert!(key_symbol(&k.to_string()).is_some(), "{k}");

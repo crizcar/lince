@@ -244,19 +244,7 @@ impl App {
                 }
                 let Some(keys) = &mut self.keys else { return };
                 match keys.set(&bindings) {
-                    Ok(taken) => {
-                        self.set_tips(&bindings, &taken);
-                        let path = self.engine.paths.config.display().to_string();
-                        for h in taken {
-                            self.engine.notifier.push(
-                                self.engine.i18n.t_args(
-                                    "app.hotkey_taken",
-                                    &[("hotkey", &h.to_string()), ("path", &path)],
-                                ),
-                                Severity::Warning,
-                            );
-                        }
-                    }
+                    Ok(taken) => self.shortcuts_taken(&taken),
                     Err(e) => eprintln!("lince: shortcuts: {e}"),
                 }
             }
@@ -278,6 +266,24 @@ impl App {
                         }
                     });
             }
+        }
+    }
+
+    /// Say which shortcuts another program has.
+    fn shortcuts_taken(&self, taken: &[Hotkey]) {
+        if taken.is_empty() {
+            return;
+        }
+        self.set_tips(&self.bindings(), taken);
+        let path = self.engine.paths.config.display().to_string();
+        for h in taken {
+            self.engine.notifier.push(
+                self.engine.i18n.t_args(
+                    "app.hotkey_taken",
+                    &[("hotkey", &h.to_string()), ("path", &path)],
+                ),
+                Severity::Warning,
+            );
         }
     }
 
@@ -466,6 +472,7 @@ impl App {
                 }
                 self.appearance = look;
             }
+            Message::Bus(bus::Event::Taken(taken)) => self.shortcuts_taken(&taken),
             Message::Bus(bus::Event::Closed) => self.ending = !session_alive(),
             Message::Bus(bus::Event::TrayClicked) => self.request(Remote::Toggle),
             Message::Bus(bus::Event::Shortcut(remote)) => self.request(remote),

@@ -19,7 +19,7 @@ print("portal:", bus("--dest", "org.freedesktop.portal.Desktop", "--object-path"
 l = Lince(env)
 check("the first run shows itself with the focus", until(is_lince, 5))
 print(sh("xdotool", "getwindowgeometry", windows() or "0"))
-sh("spectacle", "-b", "-n", "-f", "-o", f"{OUT}/0-welcome.png", timeout=8)
+sh("import", "-window", windows() or "root", f"{OUT}/0-welcome.png", timeout=8)
 l.remote("--toggle"); check("--toggle hides it", until(lambda: not windows(), 3))
 for i in range(3):
     l.remote("--toggle"); check(f"--toggle shows it with the focus ({i})", until(is_lince, 3))
@@ -34,10 +34,15 @@ def shortcuts(p): return bus("--dest", "org.kde.kglobalaccel", "--object-path", 
 ours = next((p for p in re.findall(r"'(/component/[^']*)'", names) if "'toggle'" in shortcuts(p)), None)
 if check("the portal has our shortcuts", ours, names):
     print(bus("--dest", "org.kde.kglobalaccel", "--object-path", ours, "--method", "org.kde.kglobalaccel.Component.shortcutNames"))
+    print("keys:", bus("--dest", "org.kde.kglobalaccel", "--object-path", "/kglobalaccel", "--method", "org.kde.KGlobalAccel.shortcut", "['lince', 'toggle', 'lince', 'x']"))
     for i in range(3):
         bus("--dest", "org.kde.kglobalaccel", "--object-path", ours, "--method", "org.kde.kglobalaccel.Component.invokeShortcut", "toggle")
         check(f"the shortcut shows it ({i})", until(is_lince, 3))
         l.remote("--toggle"); until(lambda: not windows(), 3)
 time.sleep(4); l.memory("at rest, after use")
-l.end(); term.kill(); other.kill()
+l.end()
+subprocess.run([LINCE, "--uninstall-autostart"], env=env)
+names = bus("--dest", "org.kde.kglobalaccel", "--object-path", "/kglobalaccel", "--method", "org.kde.KGlobalAccel.allComponents")
+check("uninstalling removes the shortcuts", ours and "'toggle'" not in shortcuts(ours), names)
+term.kill(); other.kill()
 finish()
