@@ -163,7 +163,8 @@ uninstall_linux() {
     if [ -x "$bin" ]; then
         "$bin" --uninstall-autostart >/dev/null 2>&1 || true
     fi
-    rm -f "$bin" "$bin.new" "$entry"
+    # The autostart file by hand too: a damaged lince cannot remove it.
+    rm -f "$bin" "$bin.new" "$entry" "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/lince.desktop"
     for size in 48 128 256; do
         rm -f "$icons/${size}x$size/apps/lince.png"
     done

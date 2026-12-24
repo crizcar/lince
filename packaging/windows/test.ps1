@@ -36,6 +36,7 @@ using System;
 using System.Runtime.InteropServices;
 public static class Native {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string type, string title);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
     [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr process);
     [DllImport("advapi32.dll", SetLastError = true)]
@@ -74,6 +75,7 @@ function Screenshot([string]$name) {
 function Keys([string]$keys) { [Windows.Forms.SendKeys]::SendWait($keys) }
 function Lince { @(Get-Process lince -ErrorAction SilentlyContinue | Where-Object Path -eq $exe) }
 function LinceId { $p = Lince; if ($p.Count -eq 1) { $p[0].Id } }
+function LauncherVisible { [Native]::IsWindowVisible([Native]::FindWindow('LinceLauncher', [NullString]::Value)) }
 function Task { Get-ScheduledTask lince -ErrorAction SilentlyContinue }
 function Hash($path) { (Get-FileHash $path).Hash }
 function InstallerIn($folder) { (Get-ChildItem "$folder\lince-*-setup.exe").FullName }
@@ -136,10 +138,15 @@ switch ($Scenario) {
 
         Install $setup 'fresh-install'
         CheckInstalled
+        Check 'the first run shows the launcher' (WaitFor { LauncherVisible })
+        Screenshot 'fresh-welcome'
         Check 'settings were created' (WaitFor { Test-Path "$settings\config.toml" })
         Check 'the file index is built and saved' (WaitFor { Test-Path "$state\cache\files-C.idx" } 60)
 
-        Start-Process $exe '--toggle'
+        # Not --toggle: the launcher of the first run is still open, and that
+        # would hide it.
+        Start-Process $exe
+        Check 'opening lince again shows the launcher' (WaitFor { LauncherVisible })
         Start-Sleep 2
         Screenshot 'fresh-launcher'
         Keys 'zzparent'
